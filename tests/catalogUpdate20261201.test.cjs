@@ -1,0 +1,53 @@
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const {context,json}=require('../tools/benchmark-optimizer.cjs');
+const data=require('../src/data/generated/catalogUpdate20261201.generated.js');
+const api=require('../src/calc/equipmentBuffNumerics.js');
+const row=(hand,code)=>({slot:'武器: '+hand,catalogId:'official-weapon-289',enabled:true,mithrilElement:code});
+const right=row('右手',33),left=row('左手',35);
+assert.deepEqual(api.weaponElements([right,left]),{3:10});
+assert.deepEqual(api.weaponElements([right,{...left,mithrilElement:42}]),{3:6,4:4});
+assert.deepEqual(api.weaponElements([{...right,weaponTwoHanded:'○'},left]),{3:6});
+assert.deepEqual(api.weaponElements([{...right,enabled:false},{...left,catalogId:'official-defense-23561'}]),{});
+for(const invalid of [undefined,0,10,30,36,-1,42.5,71])assert.equal(api.normalizeElement(invalid),0);
+assert.equal(data.mithrilWeaponIds.length,91);
+const predictions=[];
+for(const worker of [false,true]){
+ const p=context(undefined,{worker,catalog:true});
+ vm.runInContext(require('node:fs').readFileSync('src/storage/importExport.js','utf8'),p);
+ vm.runInContext(require('node:fs').readFileSync('src/storage/shareUrl.js','utf8'),p);
+ const catalog=p.equipmentCatalogItems();
+ assert.equal(p.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2026-12-01');
+ assert.deepEqual(data.equipment.map(e=>e.officialId),[23552,23560,23561]);
+ const build=json(vm.runInContext('DEFAULT_STATE()',p));
+ const input={raceSelect:'newtar',str:100,spirit:100,weaponDamage:100,weaponSkill:100,targetAC:100,targetEvasion:100,atkCap:500};
+ for(const [id,skills] of [[23552,{'破壊魔法':10}],[23560,{'死の魔法':15}],[23561,{'音楽':15,'シャウト':15}]]){
+  const item=catalog.find(r=>r.officialId===id);
+  const gear={...p.catalogEquipmentToRow(item),enabled:true};
+  const state={...build,equipment:[gear]};
+  assert.deepEqual(json(p.computeMetrics(state,input).skillPlusTotals),skills);
+  assert.deepEqual(json(p.computeMetrics(state,{...input,equipmentBuffWorld:1}).skillPlusTotals),{});
+ }
+ const weapon=p.catalogEquipmentToRow(catalog.find(r=>r.officialId===289));
+ const gear={...weapon,...right};
+ const fire='technique:magic-04c97dbe4a-ca4b4d75c1-1';
+ const results=code=>p.computeMetrics({...build,equipment:[{...gear,mithrilElement:code}]},{...input,attackType:fire});
+ const fireBonus=results(35),waterBonus=results(45),basic=results(0);
+ assert.equal(fireBonus.techniqueContext.elementPct,10);
+ assert.equal(waterBonus.techniqueContext.elementPct,0);
+ assert.ok(fireBonus.finalDamage>basic.finalDamage);
+ assert.equal(waterBonus.finalDamage,basic.finalDamage);
+ const flat=code=>p.computeMetrics({...build,equipment:[{...gear,mithrilElement:code}]},{...input,attackType:'attack'});
+ assert.equal(flat(25).finalDamage,flat(0).finalDamage);
+ const effect=p.MOE_TECHNIQUE_DAMAGE.bonuses([{extraEffects:[{key:'elementDamagePct',name:'火属性',value:15}]}],p.MOE_TECHNIQUE_DAMAGE.get(fire),{3:10});
+ assert.equal(effect.elementPct,25);
+ assert.deepEqual(json(p.equipmentPropertyTsvParse(p.equipmentPropertyTsvExport(gear))).mithrilElement,33);
+ assert.equal(p.shareCompactEquipmentRow(gear).mithrilElement,33);
+ assert.equal(p.normalizeEquipmentCandidate({...gear,mithrilElement:99}).mithrilElement,undefined);
+ const dance='technique:tech-535536ea23-974861288b-90-70';
+ const physical=code=>p.computeMetrics({...build,equipment:[{...gear,mithrilElement:code}]},{...input,attackType:dance});
+ assert.equal(physical(35).damagePrediction.power.preRequiredPower,Math.fround(physical(45).damagePrediction.power.preRequiredPower*1.1));
+ predictions.push(fireBonus.finalDamage);
+}
+assert.equal(predictions[0],predictions[1]);
+console.log('December equipment, both hands, elemental damage, ordinary attacks, TSV and worker parity passed');

@@ -68,6 +68,7 @@ function shareCompactEquipmentRow(row) {
   shareSetIfString(out,"catalogId",r.catalogId);
   if(r.weaponInnateSpecialEnabled!==undefined)out.weaponInnateSpecialEnabled=r.weaponInnateSpecialEnabled;
   shareSetIfString(out,"catalogQuality",r.catalogQuality);
+  shareSetIfNumber(out,"mithrilElement",r.mithrilElement);
   shareSetIfNumber(out,"catalogEnhancement",r.catalogEnhancement);
   if(r.weight!=null)out.weight=r.weight;
   if(r.shieldAvoidancePct!=null)out.shieldAvoidancePct=r.shieldAvoidancePct;

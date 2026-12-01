@@ -549,6 +549,7 @@
    try{
     const {cfg,value:m,capture}=calculationMetrics(compiled.bundle.attack?.calculationSupported!==false&&compiled.bundle.row.attackKey?compiled.bundle.row.attackKey:'attack');
     // The configured build is actor A. No equipment has been supplied for B.
+    p.weaponElementPercents=p.caster==='A'?m.weaponElementPercents:{};
     p.equipmentBuffRows=p.caster==='A'?(capture.resolvedBuffState?.composite||[]):[];
     p.casterResistances=['fireRes','waterRes','windRes','earthRes'].map(k=>m.totalStats?.[k]);
     p.drunk=cfg.inputs.drunk;p.damageContext=m.techniqueContext||{attack:m.atk,hit:m.playerHit,defense:m.defense,powerMultiplier:m.dmgMultiplier,incoming:m.basePostMultiplier,targetMultiplier:m.npcDamageTakenMultiplier,

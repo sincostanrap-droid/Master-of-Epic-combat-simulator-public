@@ -77,9 +77,10 @@
       return `回転斬りの対象補正: ${modifier.applies?modifier.name+'に適用（本体・追撃、倍率非公開）':'なし'}。`;}
     return '回転斬りの対象補正は、確認済みの対象を選ぶと本体と追撃へ適用します（倍率非公開）。対象種族の巨人とは別に選択してください。';
   }
-  function bonuses(rows,entry){
+  function bonuses(rows,entry,weaponElements={}){
     if(entry.calculationSupported===false)return {magicPct:0,elementPct:0,additionalElementPct:0,skillBuffs:[]};
-    let magicPct=0,elementPct=0,additionalElementPct=0;
+    const weaponElementPct=weaponElements[entry.definition.element]||0;
+    let magicPct=0,elementPct=weaponElementPct,additionalElementPct=0;
     const skillBuffs=[];
     for(const row of rows||[]) {
       if(row.enabled===false||row.excluded)continue;
@@ -93,7 +94,7 @@
       }
       if(effects.length)skillBuffs.push({effects});
     }
-    return {magicPct,elementPct,additionalElementPct,skillBuffs};
+    return {magicPct,elementPct,additionalElementPct,skillBuffs,...(weaponElementPct?{weaponElementPct}:{})};
   }
   const displayNumber=n=>String(Math.round((n+Number.EPSILON)*10)/10);
   function powerLabel(entry){

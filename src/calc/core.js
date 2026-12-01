@@ -48,6 +48,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   const baseMagicFromSpirit = spirit * magicCoeff;
   // 装備補正はBuff枠とは別枠。攻撃力/魔力/速度/ディレイを単純合算する。
   const equipmentRows = normalizedEquipment.filter(r => r.enabled !== false);
+  const weaponElementPercents = globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.weaponElements(equipmentRows)||{};
   const equipmentRaw = {
     attack: equipmentRows.reduce((s, r) => s + (+r.attack || 0), 0),
     magic: equipmentRows.reduce((s, r) => s + (+r.magic || 0), 0),
@@ -225,14 +226,14 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     hitCount:inputs.techniqueHitCount==null||inputs.techniqueHitCount===''?'':+inputs.techniqueHitCount,
     finalCap:Math.max(0,+inputs.finalCap||0),
     hitContexts:(technique.hits||[technique]).map(hit=>({skill:skill(hit.skillName),
-      ...globalThis.MOE_TECHNIQUE_DAMAGE.bonuses(resolvedRows,hit)})),
+      ...globalThis.MOE_TECHNIQUE_DAMAGE.bonuses(resolvedRows,hit,weaponElementPercents)})),
     randomPower:inputs.techniqueRandomPower==null||inputs.techniqueRandomPower===''?'':+inputs.techniqueRandomPower,
     specialTarget:inputs.techniqueSpecialTarget===true||inputs.techniqueSpecialTarget==='true',
     ...(globalThis.MOE_TECHNIQUE_DAMAGE.isRotation(technique)?{rotationTargetProfile:inputs.rotationTargetProfile||''}:{}),
     // Fixed-base skill hit has its own cache; ordinary weapon hit is not it.
     statCache:{91:0,89:extraStats.extraKickHit,90:extraStats.extraFangHit,
       94:extraStats.extraKickAttack,95:extraStats.extraFangAttack},
-    ...globalThis.MOE_TECHNIQUE_DAMAGE.bonuses(resolvedRows,technique)
+    ...globalThis.MOE_TECHNIQUE_DAMAGE.bonuses(resolvedRows,technique,weaponElementPercents)
   } : null;
   const combatCatalog=inputs.combatCatalogScenario?globalThis.MOE_COMBAT_CATALOG_ENGINE:null;
   if(combatCatalog&&techniqueContext)techniqueContext=combatCatalog.damageContext(inputs.combatCatalogScenario,inputs.combatCatalogTarget||'A',technique,techniqueContext);
@@ -266,7 +267,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     stats, pctStats, conv, pctAtkCalc, spirit, magicCoeff, baseMagicFromSpirit, flatStatRaw, equipmentRaw, extraStats, armorAC, defense,
     racialAtk, weaponAtk, weaponDamage, weaponWeight, selectedWeapon, selectedAmmo, effectiveWeapon, skillModInfo, baseNaturalAtk, conversionAtk, baseAtk, flatAtkRaw, extraRawBeforePct, cappedAddRawBeforePct, cappedAddBeforePct, atkBeforePct, atkPctMode, atkBuffRaw, atkCap, atkBuffCapped, atk,
     attackMultiplier, dmgMultiplier, defenseFactor, critAvg, basePostMultiplier, npcDamageTakenMultiplier, postMultiplier, baseNoTech,
-    rawDamage, finalDamage, attackFollowups, attackExpectedDamage, slots, petParty, specialMultiplier, damagePrediction, techniqueContext,
+    rawDamage, finalDamage, attackFollowups, attackExpectedDamage, slots, petParty, specialMultiplier, damagePrediction, techniqueContext, weaponElementPercents,
     baseTargetAC, npcAcDelta, effectiveTargetAC: ac,
     equippedWeaponSkill, weaponSkillHit, playerHit, baseTargetEvasion, npcEvasionDelta, effectiveTargetEvasion, rawHitRatePct, hitRatePct,
     forcedEvasion: activeForcedEvasionFromState(st),

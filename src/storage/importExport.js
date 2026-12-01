@@ -1,6 +1,6 @@
-const EQUIPMENT_PROPERTY_TSV_FIELDS=["catalogId","catalogQuality","catalogEnhancement","weight","shieldAvoidancePct","armorBaseAC","armorRequirementsText","weaponInnateSpecialEnabled","equipBuffConvMagicSpeedRate","equipBuffForcedEvasion"];
+const EQUIPMENT_PROPERTY_TSV_FIELDS=["catalogId","catalogQuality","catalogEnhancement","weight","shieldAvoidancePct","armorBaseAC","armorRequirementsText","weaponInnateSpecialEnabled","equipBuffConvMagicSpeedRate","equipBuffForcedEvasion","mithrilElement"];
 function equipmentPropertyTsvExport(r) {
-  return {equipBuffConvMagicSpeedRate:r.equipBuffConvMagicSpeedRate??0,equipBuffForcedEvasion:hasForcedEvasionValue(r.equipBuffForcedEvasion)?r.equipBuffForcedEvasion:'',catalogId:r.catalogId||"",catalogQuality:r.catalogQuality||"raw",catalogEnhancement:r.catalogEnhancement||0,
+  return {mithrilElement:r.mithrilElement||"",equipBuffConvMagicSpeedRate:r.equipBuffConvMagicSpeedRate??0,equipBuffForcedEvasion:hasForcedEvasionValue(r.equipBuffForcedEvasion)?r.equipBuffForcedEvasion:'',catalogId:r.catalogId||"",catalogQuality:r.catalogQuality||"raw",catalogEnhancement:r.catalogEnhancement||0,
     weight:r.weight??"",shieldAvoidancePct:r.shieldAvoidancePct??"",armorBaseAC:r.armorBaseAC??"",
     armorRequirementsText:JSON.stringify(r.armorRequirements||[]),
     weaponInnateSpecialEnabled:r.weaponInnateSpecialEnabled===undefined?"":boolToCell(r.weaponInnateSpecialEnabled)};
@@ -9,7 +9,7 @@ function equipmentPropertyTsvParse(r) {
   let armorRequirements;
   try {const value=JSON.parse(r.armorRequirementsText||"null");if(Array.isArray(value))armorRequirements=value;}catch{}
   const nullable=v=>v==null||v===""?null:cellToNum(v);
-  return {equipBuffConvMagicSpeedRate:cellToNum(r.equipBuffConvMagicSpeedRate),equipBuffForcedEvasion:nullable(r.equipBuffForcedEvasion),catalogId:r.catalogId||"",catalogQuality:r.catalogQuality==="HG_MG"?"HG_MG":"raw",catalogEnhancement:normalizeCatalogEnhancement(r.catalogEnhancement),
+  return {...(r.mithrilElement?{mithrilElement:Number(r.mithrilElement)}:{}),equipBuffConvMagicSpeedRate:cellToNum(r.equipBuffConvMagicSpeedRate),equipBuffForcedEvasion:nullable(r.equipBuffForcedEvasion),catalogId:r.catalogId||"",catalogQuality:r.catalogQuality==="HG_MG"?"HG_MG":"raw",catalogEnhancement:normalizeCatalogEnhancement(r.catalogEnhancement),
     weight:nullable(r.weight),shieldAvoidancePct:nullable(r.shieldAvoidancePct),
     ...(r.armorBaseAC!=null&&r.armorBaseAC!==""?{armorBaseAC:cellToNum(r.armorBaseAC)}:{}),
     ...(r.weaponInnateSpecialEnabled!=null&&r.weaponInnateSpecialEnabled!==""?{weaponInnateSpecialEnabled:cellToBool(r.weaponInnateSpecialEnabled)}:{}),

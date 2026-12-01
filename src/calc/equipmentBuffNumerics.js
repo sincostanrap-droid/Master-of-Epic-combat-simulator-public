@@ -6,7 +6,8 @@
   common?require('../data/generated/catalogUpdate20261104.generated.js'):root.MOE_CATALOG_UPDATE_20261104,
   common?require('../data/generated/catalogUpdate20261110.generated.js'):root.MOE_CATALOG_UPDATE_20261110,
   common?require('../data/generated/catalogUpdate20261117.generated.js'):root.MOE_CATALOG_UPDATE_20261117,
-  common?require('../data/generated/catalogUpdate20261124.generated.js'):root.MOE_CATALOG_UPDATE_20261124].filter(Boolean);
+  common?require('../data/generated/catalogUpdate20261124.generated.js'):root.MOE_CATALOG_UPDATE_20261124,
+  common?require('../data/generated/catalogUpdate20261201.generated.js'):root.MOE_CATALOG_UPDATE_20261201].filter(Boolean);
  const data={records:sources.flatMap(source=>source.records)};
  const records=new Map(data.records.map(r=>[r.id,r])),f=Math.fround;
  const id=row=>Number(row.clientBuffDefinitionId||String(row.catalogRuleId||'').replace(/^technic-/,''));
@@ -24,7 +25,7 @@
    const d=records.get(id(row));if(!d||row.enabled===false||row.excluded||seen.has(d.id))continue;
    seen.add(d.id);if(+world===1&&d.effects.every(e=>(e.flags&0x300)===0x100))continue;names.push(d.name);
    for(const e of d.effects){
-    if(e.kind===235){const name=({15:'薬調合',18:'包帯',40:'キック',56:'破壊魔法',57:'回復魔法',58:'神秘魔法',62:'死の魔法',66:'暗黒命令'})[e.selector];if(name)skills[name]=f((skills[name]||0)+e.value);}
+    if(e.kind===235){const name=({15:'薬調合',18:'包帯',40:'キック',51:'音楽',52:'シャウト',56:'破壊魔法',57:'回復魔法',58:'神秘魔法',62:'死の魔法',66:'暗黒命令'})[e.selector];if(name)skills[name]=f((skills[name]||0)+e.value);}
     if(e.kind===275)elements[e.selector]=f((elements[e.selector]||0)+e.value);
     if(e.kind===273)reductions[e.selector]=f((reductions[e.selector]||0)+e.value);
    }
@@ -56,6 +57,29 @@
   const seen=new Set();return (rows||[]).flatMap(row=>{const d=records.get(id(row));if(!d||row.enabled===false||row.excluded||seen.has(d.id))return [];seen.add(d.id);
    return d.effects.filter(e=>e.kind===108&&!(+world===1&&(e.flags&0x300)===0x100)).map(e=>({name:d.name,percent:100-e.value,skill:'全武器',kind:'attack',excludeUnarmed:false}));});
  }
- const api=Object.freeze({mainAttackSources,gate,collect,incomingElement,incomingFire,incomingWater,magicToHit,records:data.records});
+ const mithrilIds=new Set(sources.find(source=>source.mithrilWeaponIds)?.mithrilWeaponIds||[]);
+ const elementNames={2:'無',3:'火',4:'水',5:'風',6:'地'};
+ function mithrilWeapon(row){
+  const id=String(row?.catalogId||'').match(/^official-weapon-(\d+)$/);
+  return mithrilIds.has(Number(id?id[1]:row?.officialId));
+ }
+ function normalizeElement(value){
+  const n=Number(value),level=n%10;
+  return Number.isInteger(n)&&Object.hasOwn(elementNames,Math.floor(n/10))&&level>=1&&level<=5?n:0;
+ }
+ function weaponElements(rows){
+  const result={};
+  const hands=['武器: 右手','武器: 左手'].map(slot=>rows.find(r=>r.slot===slot&&r.enabled!==false&&!r.excluded));
+  for(const row of hands){
+   const n=normalizeElement(row?.mithrilElement);
+   if(n&&mithrilWeapon(row)){
+    const element=Math.floor(n/10);
+    result[element]=Math.max(result[element]||0,2*(n%10));
+   }
+   if(row?.weaponTwoHanded==='○')break;
+  }
+  return result;
+ }
+ const api=Object.freeze({mithrilWeapon,normalizeElement,elementNames,weaponElements,mainAttackSources,gate,collect,incomingElement,incomingFire,incomingWater,magicToHit,records:data.records});
  if(common)module.exports=api;else root.MOE_EQUIPMENT_BUFF_NUMERICS=api;
 })(globalThis);

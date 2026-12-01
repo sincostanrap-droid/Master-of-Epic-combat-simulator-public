@@ -8,7 +8,7 @@ for(const worker of [false,true]){
  for(let i=0;i<2;i++)vm.runInContext(fs.readFileSync(path,'utf8'),p);
  const catalog=p.equipmentCatalogItems(),data=p.MOE_CATALOG_UPDATE_20261124;
  assert.equal(p.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2026-11-24');
- assert.equal(catalog.some(e=>e.officialId===23552),false);
+ assert.equal(data.equipment.some(e=>e.officialId===23552),false);
  const input={raceSelect:'newtar',str:100,spirit:100,weaponDamage:100,weaponSkill:100,targetAC:100,targetEvasion:100,atkCap:500};
  const all=[];
  for(const [id,stats,skills] of [

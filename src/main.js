@@ -1503,6 +1503,11 @@ function normalizeEquipmentCandidate(row, fallbackSlot) {
       : null,
     extraEffects: normalizeAdditionalEffects(row?.extraEffects || row?.additionalEffects || [])
   };
+  if(row?.mithrilElement!==undefined){
+    const code=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.normalizeElement(row.mithrilElement);
+    if(code)out.mithrilElement=code;
+    else delete out.mithrilElement;
+  }
   normalizeExtraStatsOnRow(out, row || {});
   if(out.catalogId&&out.weight==null&&typeof catalogPropertiesForSavedRow==='function'){
     const item=catalogPropertiesForSavedRow(out.catalogId);
@@ -9574,6 +9579,25 @@ function makeWeaponCalcEditor(row, statusButton=null) {
   grid.appendChild(weaponCalcNumberInput(row, "weaponRange", "射程", "0.1", statusButton));
   grid.appendChild(weaponCalcNumberInput(row, "weaponDurability", "耐久", "1", statusButton));
   grid.appendChild(weaponCalcSelectInput(row, "weaponTwoHanded", "両手武器", ["×", "○"], statusButton));
+  const elements=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS;
+  if(elements?.mithrilWeapon(row)){
+    const label=document.createElement("label");
+    label.textContent="ミスリル属性強化";
+    const select=makeCell("select");
+    select.appendChild(makeCell("option",{value:"0"},"なし"));
+    for(const [id,name] of Object.entries(elements.elementNames)){
+      for(let level=1;level<=5;level++)select.appendChild(makeCell("option",{value:String(Number(id)*10+level)},name+" +"+level+"（+"+level*2+"%）"));
+    }
+    select.value=String(elements.normalizeElement(row.mithrilElement));
+    select.onchange=()=>{
+      if(Number(select.value))row.mithrilElement=Number(select.value);
+      else delete row.mithrilElement;
+      if(statusButton)updateEquipBuffStatus(statusButton,row);
+      calc();
+    };
+    label.appendChild(select);
+    grid.appendChild(label);
+  }
   const innateSpecial=weaponInnateSpecialSelect(row,statusButton);
   if(innateSpecial)grid.appendChild(innateSpecial);
   perf.appendChild(grid);
@@ -9597,6 +9621,9 @@ function weaponCalcStatusText(row) {
   if (+row.weaponRange) parts.push(`射程 ${fmt(+row.weaponRange,1)}`);
   if (+row.weaponDurability) parts.push(`耐久 ${fmt(+row.weaponDurability,1)}`);
   if (row.weaponTwoHanded === "○") parts.push("両手");
+  const elements=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS;
+  const element=elements?.normalizeElement(row.mithrilElement);
+  if(element&&elements.mithrilWeapon(row))parts.push(elements.elementNames[Math.floor(element/10)]+"属性 +"+(element%10)*2+"%");
   const trait=globalThis.MOE_TECHNIQUE_DAMAGE?.weaponSpecial(row, "");
   if(trait?.requiresSelection)parts.push(`${globalThis.MOE_TECHNIQUE_DAMAGE.targetNames[trait.target]}特攻 ${row.weaponInnateSpecialEnabled===undefined?"未確認":row.weaponInnateSpecialEnabled?"あり":"なし"}`);
   const reqs = normalizeWeaponReqRowsForEquipment(row.weaponReq).filter(r => +r.required);
@@ -12249,7 +12276,7 @@ function ensureOptimizerWorker() {
   }
 
   try {
-    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-catalog-20261124`);
+    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-catalog-20261201`);
   } catch (e) {
     optimizerWorker = null;
     const status = byId("optimizerStatus");

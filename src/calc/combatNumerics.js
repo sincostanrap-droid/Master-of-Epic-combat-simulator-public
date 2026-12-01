@@ -66,7 +66,7 @@
   return values&&Object.hasOwn(values,d.element)?number(values[d.element],'属性強化',-100,1000):automatic;
  }
  function attackElementContext(entry,c,p){
-  const apply=(hit,context)=>({...context,elementPct:elementStrength(hit.definition,p,context.elementPct||0),
+  const apply=(hit,context)=>({...context,elementPct:elementStrength(hit.definition,p,(context.elementPct||0)-(context.weaponElementPct||0)+(p.weaponElementPercents?.[hit.definition.element]||0)),
    additionalElementPct:hit.additional?elementStrength(hit.additional,p,context.additionalElementPct||0):context.additionalElementPct});
   const result=apply(entry,c);
   if(entry.hits?.length)result.hitContexts=entry.hits.map((hit,i)=>apply(hit,c.hitContexts?.[i]||c));
@@ -115,7 +115,8 @@
   return null;
  }
  function channels(d,row,p,names){
-  p={...p,casterElementStrengthPct:elementStrength(d,p,p.casterElementStrengthPct+(p.equipmentElementFractions?.[d.element]||0)*100)};
+  p={...p,casterElementStrengthPct:elementStrength(d,p,p.casterElementStrengthPct+(p.equipmentElementFractions?.[d.element]||0)*100
+   +(d.action_type===1&&d.id===row.internalId&&!p.generatedEntityInput?p.weaponElementPercents?.[d.element]||0:0))};
   const receipt=passiveReceipts.rules[d.id];
   if(p.passiveLearnedConfirmed===true&&d.action_type===5&&receipt&&receipt.flags===d.flags&&JSON.stringify(receipt.effectSignature)===JSON.stringify(d.effects.map(e=>[e.kind,e.selector,e.value,e.flags])))return {x:null,m:1,a:0,receipt:'習得済みパッシブの通常登録（倍率1・加算0）',evidence:passiveReceipts.evidence};
   if(fixedReceipt(d,row,p)||p.weatherChildDefinitionId===d.id&&weatherChildren.children[d.id])return {x:null,m:1,a:0};
@@ -1228,6 +1229,7 @@
   const guardWindows=numericalDefinitions.filter(d=>guardWindowMath.rules[d.id]).map(d=>({...guardWindowMath.window(d.id,{confirmed:input.guardGroundTimingConfirmed===true,delayed:input.guardDelayedStart===true,current:input.guardCurrentCounter??null,scheduledMilliseconds:input.guardScheduledMilliseconds??null}),name:d.name}));
   p.guardTimingById=Object.fromEntries(guardWindows.filter(q=>q.supported).map(q=>[q.definitionId,q]));
   const equipment=equipmentBuffs.collect(input.equipmentBuffRows,p.world);
+  p.weaponElementPercents=input.weaponElementPercents||{};
   p.equipmentSkillBonuses=equipment.skills;p.equipmentElementFractions=equipment.elements;
   p.constructed={};p.constructorErrors={};
   const reversedPhysicalChildren=new Set([row.definition,...row.dependencies].filter(Boolean).flatMap(d=>!(d.flags&0x400)?d.effects.filter(e=>e.kind===86&&e.flags===50&&!e.qualifier&&!e.other10&&!e.other18).map(e=>e.selector):[]));
@@ -1246,7 +1248,7 @@
      rangedWeapon:!!ranged,...(ranged?{distance:number(input.shotDistance,'射撃対象までの距離（内部値）',0)}:{}),
      weaponAttack:number(c.attack,'使用者攻撃力',0),weaponHit:number(c.hit,'使用者命中',0),
      stats:{4:number(c.defense,'使用者防御力',0),6:p.magic},statCache:c.statCache,buffRecords:c.skillBuffs||[],
-     casterPhysicalPowerFraction:number(c.powerMultiplier,'物理威力倍率',0)-1,casterElementStrengthFraction:elementStrength(d,p,c.elementPct||0)/100,
+     casterPhysicalPowerFraction:number(c.powerMultiplier,'物理威力倍率',0)-1,casterElementStrengthFraction:elementStrength(d,p,(c.elementPct||0)-(c.weaponElementPct||0)+(p.weaponElementPercents[d.element]||0))/100,
      resource218:100,resource228:number(c.hpPercent??100,'使用者HP割合',0,100),random15:number(p.random15,'威力変動15bit整数',0,32767),
      targetPredicateSelectors:p.physicalCategoryMatched?saved.effects.filter(e=>e.kind===239).map(e=>e.selector):[]});
     p.constructed[d.id]={x:power.encodedPower,y:saved.uses_alternate_hit?null:power.encodedHit/16,hitUnknown:!!saved.uses_alternate_hit};

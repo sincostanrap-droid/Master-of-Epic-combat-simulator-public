@@ -97,7 +97,7 @@ function catalogWorkspaceRefresh(shown, filter, refreshQuality) {
       '<div class="catalogDetailActions">' +
       (slots.length > 1 ? '<label>装備先<select id="catalogDetailSlot">'+slots.map(slot=>'<option value="'+escapeAttr(slot)+'">'+escapeHtml(slot.replace(/^武器: /,''))+'</option>').join('')+'</select></label>' : '') +
       ((+item.weaponDamage || +item.armorClass) ? '<label>品質<select id="catalogDetailQuality"><option value="raw">データ通り</option><option value="HG_MG">HG/MG（生産品×1.1）</option></select></label><p class="small">NG基準の生産品だけHG/MGを指定してください。補正済みの数値には適用しません。</p>' : '') +
-      (item.canMithrilEnhance===true ? '<label>ミスリル強化<select id="catalogDetailEnhancement">'+Array.from({length:8},(_,n)=>'<option value="'+n+'">+'+n+'</option>').join('')+'</select></label><p class="small">品質補正後の武器ダメージ・本体ACに強化分を加えます。属性付加は含みません。</p>' : '') +
+      (item.canMithrilEnhance===true ? '<label>ミスリル強化<select id="catalogDetailEnhancement">'+Array.from({length:8},(_,n)=>'<option value="'+n+'">+'+n+'</option>').join('')+'</select></label><p class="small">品質補正後の武器ダメージ・本体ACに強化分を加えます。ミスリル武器の属性強化は登録後の「武器性能」で設定できます。</p>' : '') +
       '<button type="button" id="catalogDetailAdd" class="primary" ' + (already ? 'disabled' : '') + '>' + (already ? "登録済み" : "＋ 装備登録に追加") + '</button><p class="small">追加した装備はOFFで登録されます。</p>' + source + '</div>';
     const destination = byId("catalogDetailSlot");
     if (destination) { destination.value = item.slot; destination.onchange = () => { catalogSetSelectedSlot(id, destination.value); refreshQuality(); }; }
