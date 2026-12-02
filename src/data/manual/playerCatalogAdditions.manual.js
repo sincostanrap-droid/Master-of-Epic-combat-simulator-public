@@ -695,6 +695,19 @@
       extraEffects:[{key:"custom",name:"計算未対応："+entry.summary,value:0,unit:"",scope:"display",note:""}]
     };}
   }));
+  data.buffs.push({
+    id: "eternal-happiness",
+    wikiPlayerKey: "game-update-20261201:14731",
+    name: "エターナル ハピネス",
+    category: "イベント技",
+    requirements: [{"skill": "生命力", "min": 1}],
+    inputKind: "none",
+    calculationSupported: true,
+    info: "幸せな気持ちになって一定時間、自然回復速度が上昇する\nイベント「Let’s search for eternal happiness」の報酬。秘伝の書を使用して習得する。",
+    description: "幸せな気持ちになって一定時間、自然回復速度が上昇する",
+    conflictGroup: "technic-14731",
+    evaluate(){return {clientBuffDefinitionId:14731};}
+  });
   if(typeof module!=="undefined"&&module.exports)module.exports=data;
   else root.MOE_PLAYER_CATALOG_ADDITIONS=data;
 })(globalThis);

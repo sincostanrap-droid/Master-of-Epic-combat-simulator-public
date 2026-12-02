@@ -299,3 +299,4 @@ src/data/generated/combatNumericPages/059.json
 tests/catalogUpdate20261124.test.cjs
 src/data/generated/catalogUpdate20261201.generated.js
 tests/catalogUpdate20261201.test.cjs
+src/data/generated/combatNumericPages/060.json
