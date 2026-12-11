@@ -7,7 +7,8 @@
   common?require('../data/generated/catalogUpdate20261110.generated.js'):root.MOE_CATALOG_UPDATE_20261110,
   common?require('../data/generated/catalogUpdate20261117.generated.js'):root.MOE_CATALOG_UPDATE_20261117,
   common?require('../data/generated/catalogUpdate20261124.generated.js'):root.MOE_CATALOG_UPDATE_20261124,
-  common?require('../data/generated/catalogUpdate20261201.generated.js'):root.MOE_CATALOG_UPDATE_20261201].filter(Boolean);
+  common?require('../data/generated/catalogUpdate20261201.generated.js'):root.MOE_CATALOG_UPDATE_20261201,
+  common?require('../data/generated/catalogUpdate20261211.generated.js'):root.MOE_CATALOG_UPDATE_20261211].filter(Boolean);
  const data={records:sources.flatMap(source=>source.records)};
  const records=new Map(data.records.map(r=>[r.id,r])),f=Math.fround;
  const id=row=>Number(row.clientBuffDefinitionId||String(row.catalogRuleId||'').replace(/^technic-/,''));
@@ -57,7 +58,7 @@
   const seen=new Set();return (rows||[]).flatMap(row=>{const d=records.get(id(row));if(!d||row.enabled===false||row.excluded||seen.has(d.id))return [];seen.add(d.id);
    return d.effects.filter(e=>e.kind===108&&!(+world===1&&(e.flags&0x300)===0x100)).map(e=>({name:d.name,percent:100-e.value,skill:'全武器',kind:'attack',excludeUnarmed:false}));});
  }
- const mithrilIds=new Set(sources.find(source=>source.mithrilWeaponIds)?.mithrilWeaponIds||[]);
+ const mithrilIds=new Set(sources.flatMap(source=>source.mithrilWeaponIds||[]));
  const elementNames={2:'無',3:'火',4:'水',5:'風',6:'地'};
  function mithrilWeapon(row){
   const id=String(row?.catalogId||'').match(/^official-weapon-(\d+)$/);

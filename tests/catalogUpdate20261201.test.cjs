@@ -17,7 +17,7 @@ for(const worker of [false,true]){
  vm.runInContext(require('node:fs').readFileSync('src/storage/importExport.js','utf8'),p);
  vm.runInContext(require('node:fs').readFileSync('src/storage/shareUrl.js','utf8'),p);
  const catalog=p.equipmentCatalogItems();
- assert.equal(p.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2026-12-01');
+ assert.equal(data.date,'2026-12-01');
  assert.deepEqual(data.equipment.map(e=>e.officialId),[23552,23560,23561]);
  const build=json(vm.runInContext('DEFAULT_STATE()',p));
  const input={raceSelect:'newtar',str:100,spirit:100,weaponDamage:100,weaponSkill:100,targetAC:100,targetEvasion:100,atkCap:500};

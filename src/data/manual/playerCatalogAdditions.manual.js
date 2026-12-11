@@ -708,6 +708,394 @@
     conflictGroup: "technic-14731",
     evaluate(){return {clientBuffDefinitionId:14731};}
   });
+  data.attacks.push(...[
+  {
+    "key": "technique:game-update-20261208:14733",
+    "name": "トラッキング ショット",
+    "category": "銃器",
+    "description": "対象の動きに追従し 高い角度補正で射撃を行う",
+    "requirements": [
+      {
+        "skill": "銃器",
+        "min": 60
+      },
+      {
+        "skill": "戦闘技術",
+        "min": 60
+      }
+    ],
+    "family": "physical",
+    "skillName": "銃器",
+    "itemClass": 983041,
+    "definition": {
+      "id": 14733,
+      "name": "トラッキング ショット",
+      "action_type": 2,
+      "primary_runtime": 30,
+      "required": 60,
+      "class_runtime": 0,
+      "ammo_class_runtime": 6,
+      "fixed_branch_predicate": false,
+      "element": 1,
+      "coefficient": 0,
+      "extra_coefficient": 0.009999999776482582,
+      "upper_limit": 0,
+      "extra_upper_limit": 1.2000000476837158,
+      "flags": 1,
+      "base": 0,
+      "base_multiplier": 1.100000023841858,
+      "post_defense_multiplier": 1,
+      "uses_alternate_hit": false,
+      "effects": [
+        {
+          "kind": 64,
+          "selector": 0,
+          "value": 1.100000023841858,
+          "flags": 48
+        },
+        {
+          "kind": 288,
+          "selector": 0,
+          "value": 120,
+          "flags": 48
+        },
+        {
+          "kind": 214,
+          "selector": 0,
+          "value": 0,
+          "flags": 48
+        },
+        {
+          "kind": 267,
+          "selector": 6,
+          "value": 0,
+          "flags": 48
+        }
+      ]
+    },
+    "hits": [
+      {
+        "family": "physical",
+        "skillName": "銃器",
+        "itemClass": 983041,
+        "definition": {
+          "id": 14733,
+          "name": "トラッキング ショット",
+          "action_type": 2,
+          "primary_runtime": 30,
+          "required": 60,
+          "class_runtime": 0,
+          "ammo_class_runtime": 6,
+          "fixed_branch_predicate": false,
+          "element": 1,
+          "coefficient": 0,
+          "extra_coefficient": 0.009999999776482582,
+          "upper_limit": 0,
+          "extra_upper_limit": 1.2000000476837158,
+          "flags": 1,
+          "base": 0,
+          "base_multiplier": 1.100000023841858,
+          "post_defense_multiplier": 1,
+          "uses_alternate_hit": false,
+          "effects": [
+            {
+              "kind": 64,
+              "selector": 0,
+              "value": 1.100000023841858,
+              "flags": 48
+            },
+            {
+              "kind": 288,
+              "selector": 0,
+              "value": 120,
+              "flags": 48
+            },
+            {
+              "kind": 214,
+              "selector": 0,
+              "value": 0,
+              "flags": 48
+            },
+            {
+              "kind": 267,
+              "selector": 6,
+              "value": 0,
+              "flags": 48
+            }
+          ]
+        }
+      }
+    ],
+    "damageIssues": []
+  },
+  {
+    "key": "technique:game-update-20261208:14734",
+    "name": "ビースト ファング",
+    "category": "牙",
+    "description": "獣の如く対象に飛びかかり押さえつけてから、鋭い牙で首元に噛みつき防御力を無視した大ダメージを与える",
+    "requirements": [
+      {
+        "skill": "牙",
+        "min": 90
+      },
+      {
+        "skill": "物まね",
+        "min": 60
+      }
+    ],
+    "family": "physical",
+    "skillName": "牙",
+    "itemClass": 0,
+    "definition": {
+      "id": 14734,
+      "name": "ビースト ファング",
+      "action_type": 2,
+      "primary_runtime": 34,
+      "required": 90,
+      "class_runtime": 17,
+      "ammo_class_runtime": 0,
+      "fixed_branch_predicate": true,
+      "element": 1,
+      "coefficient": 0,
+      "extra_coefficient": 0.019999999552965164,
+      "upper_limit": 0,
+      "extra_upper_limit": 0,
+      "flags": 1,
+      "base": 65,
+      "base_multiplier": 1,
+      "post_defense_multiplier": 1,
+      "uses_alternate_hit": false,
+      "effects": [
+        {
+          "kind": 78,
+          "selector": 25,
+          "value": 1.5,
+          "flags": 177
+        },
+        {
+          "kind": 86,
+          "selector": 14735,
+          "value": 0,
+          "flags": 48
+        },
+        {
+          "kind": 16,
+          "selector": 0,
+          "value": 0,
+          "flags": 48
+        },
+        {
+          "kind": 54,
+          "selector": 0,
+          "value": 65,
+          "flags": 48
+        }
+      ]
+    },
+    "hits": [
+      {
+        "family": "physical",
+        "skillName": "牙",
+        "itemClass": 0,
+        "definition": {
+          "id": 14734,
+          "name": "ビースト ファング",
+          "action_type": 2,
+          "primary_runtime": 34,
+          "required": 90,
+          "class_runtime": 17,
+          "ammo_class_runtime": 0,
+          "fixed_branch_predicate": true,
+          "element": 1,
+          "coefficient": 0,
+          "extra_coefficient": 0.019999999552965164,
+          "upper_limit": 0,
+          "extra_upper_limit": 0,
+          "flags": 1,
+          "base": 65,
+          "base_multiplier": 1,
+          "post_defense_multiplier": 1,
+          "uses_alternate_hit": false,
+          "effects": [
+            {
+              "kind": 78,
+              "selector": 25,
+              "value": 1.5,
+              "flags": 177
+            },
+            {
+              "kind": 86,
+              "selector": 14735,
+              "value": 0,
+              "flags": 48
+            },
+            {
+              "kind": 16,
+              "selector": 0,
+              "value": 0,
+              "flags": 48
+            },
+            {
+              "kind": 54,
+              "selector": 0,
+              "value": 65,
+              "flags": 48
+            }
+          ]
+        }
+      },
+      {
+        "family": "physical",
+        "skillName": "牙",
+        "itemClass": 0,
+        "definition": {
+          "id": 14735,
+          "name": "ビースト ファング2",
+          "action_type": 2,
+          "primary_runtime": 34,
+          "required": 50,
+          "class_runtime": 17,
+          "ammo_class_runtime": 0,
+          "fixed_branch_predicate": true,
+          "element": 1,
+          "coefficient": 0.004999999888241291,
+          "extra_coefficient": 0.02500000037252903,
+          "upper_limit": 0,
+          "extra_upper_limit": 0,
+          "flags": 769,
+          "base": 85,
+          "base_multiplier": 1,
+          "post_defense_multiplier": 1,
+          "uses_alternate_hit": false,
+          "effects": [
+            {
+              "kind": 54,
+              "selector": 0,
+              "value": 85,
+              "flags": 48
+            },
+            {
+              "kind": 164,
+              "selector": 0,
+              "value": 0,
+              "flags": 48
+            }
+          ]
+        }
+      }
+    ],
+    "damageIssues": []
+  },
+  {
+    "key": "technique:game-update-20261208:14748",
+    "name": "クリオ トキシン",
+    "category": "死の魔法",
+    "description": "凍てつく毒素によって対象の生命活動を阻害する水と地属性の複合魔法",
+    "requirements": [
+      {
+        "skill": "死の魔法",
+        "min": 90
+      },
+      {
+        "skill": "破壊魔法",
+        "min": 70
+      }
+    ],
+    "family": "magic",
+    "skillName": "死の魔法",
+    "itemClass": 0,
+    "definition": {
+      "id": 14748,
+      "name": "クリオ トキシン",
+      "action_type": 1,
+      "effect_class": 2,
+      "element": 4,
+      "primary_raw": 62,
+      "required": 90,
+      "threshold": 0,
+      "flags": 5,
+      "flags254": 128,
+      "coefficient": 0,
+      "upper_limit": 0,
+      "extra_coefficient": 0.019999999552965164,
+      "extra_upper_limit": 0,
+      "base": 100,
+      "resistance_ordinal": 9
+    },
+    "hits": [
+      {
+        "family": "magic",
+        "skillName": "死の魔法",
+        "itemClass": 0,
+        "definition": {
+          "id": 14748,
+          "name": "クリオ トキシン",
+          "action_type": 1,
+          "effect_class": 2,
+          "element": 4,
+          "primary_raw": 62,
+          "required": 90,
+          "threshold": 0,
+          "flags": 5,
+          "flags254": 128,
+          "coefficient": 0,
+          "upper_limit": 0,
+          "extra_coefficient": 0.019999999552965164,
+          "extra_upper_limit": 0,
+          "base": 100,
+          "resistance_ordinal": 9
+        }
+      }
+    ],
+    "damageIssues": [
+      "地属性の毒と能力低下は技・魔法一覧の個別試算を参照"
+    ]
+  }
+]);
+  data.buffs.push(...[
+  {
+    "id": "technique-14732",
+    "wikiPlayerKey": "game-update-20261208:14732",
+    "name": "マナ コンプレッション",
+    "category": "技",
+    "requirements": [
+      {
+        "skill": "魔法熟練",
+        "min": 70
+      },
+      {
+        "skill": "精神力",
+        "min": 70
+      }
+    ],
+    "inputKind": "none",
+    "description": "効果中にチャージした魔法の威力を20％上昇させる\n※対象にダメージを与える効果のみ",
+    "info": "効果中にチャージした魔法の威力を20％上昇させる\n※対象にダメージを与える効果のみ",
+    "clientBuffDefinitionId": 14732,
+    "calculationSupported": false
+  },
+  {
+    "id": "technique-14736",
+    "wikiPlayerKey": "game-update-20261208:14736",
+    "name": "コピー キャット",
+    "category": "技",
+    "requirements": [
+      {
+        "skill": "盗み",
+        "min": 70
+      },
+      {
+        "skill": "物まね",
+        "min": 70
+      }
+    ],
+    "inputKind": "none",
+    "description": "味方に付与されている有益なバフを最大8個までコピーして自分に付与する\n※パッシブやデバフは対象外",
+    "info": "味方に付与されている有益なバフを最大8個までコピーして自分に付与する\n※パッシブやデバフは対象外",
+    "clientBuffDefinitionId": 14736,
+    "calculationSupported": false
+  }
+].map(entry=>({...entry,evaluate(){return {clientBuffDefinitionId:entry.clientBuffDefinitionId,extraEffects:[{key:"custom",name:entry.description,value:0,scope:"display"}]};}})));
   if(typeof module!=="undefined"&&module.exports)module.exports=data;
   else root.MOE_PLAYER_CATALOG_ADDITIONS=data;
 })(globalThis);

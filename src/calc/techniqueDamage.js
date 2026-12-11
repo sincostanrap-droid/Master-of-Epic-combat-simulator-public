@@ -80,7 +80,8 @@
   function bonuses(rows,entry,weaponElements={}){
     if(entry.calculationSupported===false)return {magicPct:0,elementPct:0,additionalElementPct:0,skillBuffs:[]};
     const weaponElementPct=weaponElements[entry.definition.element]||0;
-    let magicPct=0,elementPct=weaponElementPct,additionalElementPct=0;
+    const weaponAdditionalPct=entry.additional&&entry.additional.id===entry.definition.id&&entry.additional.element===entry.definition.element?weaponElementPct:0;
+    let magicPct=0,elementPct=weaponElementPct,additionalElementPct=weaponAdditionalPct;
     const skillBuffs=[];
     for(const row of rows||[]) {
       if(row.enabled===false||row.excluded)continue;
@@ -94,7 +95,7 @@
       }
       if(effects.length)skillBuffs.push({effects});
     }
-    return {magicPct,elementPct,additionalElementPct,skillBuffs,...(weaponElementPct?{weaponElementPct}:{})};
+    return {magicPct,elementPct,additionalElementPct,skillBuffs,...(weaponElementPct?{weaponElementPct}:{}),...(weaponAdditionalPct?{weaponAdditionalPct}:{})};
   }
   const displayNumber=n=>String(Math.round((n+Number.EPSILON)*10)/10);
   function powerLabel(entry){

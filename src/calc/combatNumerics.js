@@ -67,7 +67,7 @@
  }
  function attackElementContext(entry,c,p){
   const apply=(hit,context)=>({...context,elementPct:elementStrength(hit.definition,p,(context.elementPct||0)-(context.weaponElementPct||0)+(p.weaponElementPercents?.[hit.definition.element]||0)),
-   additionalElementPct:hit.additional?elementStrength(hit.additional,p,context.additionalElementPct||0):context.additionalElementPct});
+   additionalElementPct:hit.additional?elementStrength(hit.additional,p,(context.additionalElementPct||0)-(context.weaponAdditionalPct||0)+(hit.additional&&hit.additional.id===hit.definition.id&&hit.additional.element===hit.definition.element?p.weaponElementPercents?.[hit.definition.element]||0:0)):context.additionalElementPct});
   const result=apply(entry,c);
   if(entry.hits?.length)result.hitContexts=entry.hits.map((hit,i)=>apply(hit,c.hitContexts?.[i]||c));
   return result;
@@ -116,7 +116,7 @@
  }
  function channels(d,row,p,names){
   p={...p,casterElementStrengthPct:elementStrength(d,p,p.casterElementStrengthPct+(p.equipmentElementFractions?.[d.element]||0)*100
-   +(d.action_type===1&&d.id===row.internalId&&!p.generatedEntityInput?p.weaponElementPercents?.[d.element]||0:0))};
+   +([1,2,3,4].includes(d.action_type)&&d.id===row.internalId&&!p.generatedEntityInput?p.weaponElementPercents?.[d.element]||0:0))};
   const receipt=passiveReceipts.rules[d.id];
   if(p.passiveLearnedConfirmed===true&&d.action_type===5&&receipt&&receipt.flags===d.flags&&JSON.stringify(receipt.effectSignature)===JSON.stringify(d.effects.map(e=>[e.kind,e.selector,e.value,e.flags])))return {x:null,m:1,a:0,receipt:'習得済みパッシブの通常登録（倍率1・加算0）',evidence:passiveReceipts.evidence};
   if(fixedReceipt(d,row,p)||p.weatherChildDefinitionId===d.id&&weatherChildren.children[d.id])return {x:null,m:1,a:0};
@@ -397,6 +397,8 @@
   const semantic=meaning=>({...base,active,resolved:true,nonNumerical:true,meaning,evidence:['docs/client-numeric-gaps-20261011.txt']});
   if(e.kind===111){const replacement=extensions.buffReplacement(d,e,{existingId:p.replacementBuffId,sameSource:p.replacementSameSource,marked:p.replacementMarked});if(replacement)return {...semantic(d.id===12834?'フュージョンと同じ競合グループへ、各段階より強い解除用定義を要求する':'魔法の封蝋と同じ競合グループへ、より強いリリース オブ マジックを要求し、効果中の旧パッシブを置換する'),name:'同一グループBuffの置換',replacementOperation:replacement,partial:true,
    scope:replacement.scope,remaining:'通常競合での旧Buffの除去条件は確認済み。実受理・全員への反映・終了後のパッシブ再付与は別の状態処理。独立した数量式は使用しない',evidence:['docs/client-numeric-gaps25-20261016.txt']};}
+  if(d.id===14732&&e.kind===287)return ok(e.value,'%',[row.officialSource],{name:'チャージ魔法の与ダメージ増加',scope:'効果中にチャージした魔法で対象にダメージを与える場合。'});
+  if(d.id===14736&&e.kind===289)return ok(e.value,'個',[row.officialSource],{name:'コピーできる有益なBuffの上限',scope:'味方に付与された有益なBuffが対象。パッシブとデバフは対象外。'});
   if(e.kind===51)return {...semantic('混乱状態。通常の対象指定行動では、行動要求の対象を自身へ置き換える。自身指定・特殊な対象解決の行動には別の選択規則がある'),name:'混乱・行動対象の置換',meaningConfirmed:true,
    actionTargetRule:{ordinary:extensions.confusionTarget('specified-target',active),self:extensions.confusionTarget('specified-target',active,'self'),resolvedSpecial:extensions.confusionTarget('specified-target',active,'resolve-target',true),unresolvedSpecial:extensions.confusionTarget('specified-target',active,'resolve-target',false)},
    scope:'効果が有効で行動要求を構築する場合の対象選択。命中・行動の成功・最終受理は別条件。確認した処理は係数欄や技能・魔力を数量として使わない',evidence:['docs/client-numeric-gaps25-20261016.txt']};

@@ -300,3 +300,6 @@ tests/catalogUpdate20261124.test.cjs
 src/data/generated/catalogUpdate20261201.generated.js
 tests/catalogUpdate20261201.test.cjs
 src/data/generated/combatNumericPages/060.json
+src/data/generated/catalogUpdate20261211.generated.js
+src/data/generated/combatNumericPages/061.json
+tests/catalogUpdate20261211.test.cjs
