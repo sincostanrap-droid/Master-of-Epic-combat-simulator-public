@@ -16,7 +16,8 @@ const CATALOG_SCRIPT_URLS = [
   "src/data/generated/catalogUpdate20261117.generated.js?v=20261117",
   "src/data/generated/catalogUpdate20261124.generated.js?v=20261124",
   "src/data/generated/catalogUpdate20261201.generated.js?v=20261201",
-  "src/data/generated/catalogUpdate20261211.generated.js?v=20261211"
+  "src/data/generated/catalogUpdate20261211.generated.js?v=20261211",
+  "src/data/generated/catalogUpdate20261216.generated.js?v=20261216"
 ];
 let catalogScriptsPromise = null;
 let equipmentBuffRuntimeScriptsPromise = null;

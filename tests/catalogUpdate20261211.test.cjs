@@ -43,7 +43,7 @@ for(const worker of [false,true]){
   const row=p.catalogEquipmentToRow(item);
   assert.deepEqual([row.weaponDamage,row.weaponAttackInterval,row.weaponRange,row.weaponTwoHanded],[68,280,4.8,'×']);
   assert.equal(p.MOE_EQUIPMENT_BUFF_NUMERICS.weaponElements([{...row,enabled:true,mithrilElement:35}])[3],10);
-  assert.equal(p.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2026-12-08');
-  assert.ok(!gear.some(e=>e.officialId===23562));
+  assert.equal(require('../src/data/generated/catalogUpdate20261211.generated.js').date,'2026-12-08');
+  assert.ok(!p.MOE_CATALOG_UPDATE_20261211.equipment.some(e=>e.officialId===23562));
 }
 console.log('December 8 catalogue, player and worker routes, primary and secondary effects passed');

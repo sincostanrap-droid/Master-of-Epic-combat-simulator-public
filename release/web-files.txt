@@ -246,3 +246,4 @@ src/data/generated/catalogUpdate20261201.generated.js
 src/data/generated/combatNumericPages/060.json
 src/data/generated/catalogUpdate20261211.generated.js
 src/data/generated/combatNumericPages/061.json
+src/data/generated/catalogUpdate20261216.generated.js
