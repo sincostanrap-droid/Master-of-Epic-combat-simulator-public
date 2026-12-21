@@ -18,14 +18,16 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   const petParty=MOE_PET_PARTY.usage(st);
   inputs = standardCalculationInputs(inputs);
   st = globalThis.MOE_WIKI_PLAYER_EFFECTS?.refreshState(st) || st;
-  st = expandSkillSimMasteryBuffState(st);
+  const catalog = !inputs.timedBuffScenario && !inputs.combatCatalogScenario && preparedEvaluation?.catalog;
+  st = catalog ? catalog.masteries(st) : expandSkillSimMasteryBuffState(st);
   // 装備行に内蔵されたBuffを計算用の装備以外Buffへ展開し、競合グループで重複しないよう代表だけ採用してから既存カテゴリへ展開する。
   const normalizedEquipment = preparedEvaluation?.normalizedEquipment || normalizeEquipmentRows(st.equipment);
   st = expandEquipmentBuffState(st, normalizedEquipment, preparedEvaluation?.buffRow,
     preparedEvaluation?.equipmentBuffCompositeOnly === true);
   st = globalThis.MOE_TECHNIQUE_DAMAGE?.splitSpeciesBuffEffects(st,compositeHasEffect) || st;
-  st = applyBuffGroupRules(st);
+  // An effect disabled in this world cannot suppress another valid Buff.
   st = globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.gate(st, inputs.equipmentBuffWorld ?? 0) || st;
+  st = applyBuffGroupRules(st,catalog);
   if(inputs.timedBuffScenario)st=globalThis.MOE_TIMED_BUFF_COMBAT.project(st,inputs.timedBuffScenario);
   if(inputs.combatCatalogScenario){
     if(inputs.timedBuffScenario?.active?.length)throw new Error('2つの戦闘試行を同時適用せず、使用する試行を選択してください');
@@ -37,11 +39,12 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     resolvedCapture.normalizedEquipment = normalizedEquipment;
     resolvedCapture.resolvedBuffState = st;
   }
-  const resolvedRows = normalizeCompositeRows(st.composite);
+  const resolvedRows = catalog ? st.composite : normalizeCompositeRows(st.composite);
+  if (catalog && resolvedCapture) resolvedCapture.catalogRows=resolvedRows;
   const skillPlusTotals = skillPlusTotalsFromResolvedState(st, resolvedRows);
   const attackDelayBSources = attackDelayBSourcesFromResolvedState(st);
   const orderedState = st;
-  st = expandCompositeState(st, resolvedRows);
+  st = expandCompositeState(st, resolvedRows, !!catalog);
   const raceCoeff = RACE_COEFFS[inputs.raceSelect] ?? parseFloat(inputs.raceCoeff) ?? 0.20;
   const spirit = parseFloat(inputs.spirit) || 0;
   const magicCoeff = RACE_MAGIC_COEFFS[inputs.raceSelect] ?? 1.00;
@@ -57,7 +60,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   };
   const extraStats = emptyExtraStats();
   equipmentRows.forEach(r => addExtraStatsInto(extraStats, r, "base"));
-  const armorRows = equipmentRows.map(row => equipmentArmorAC(row, st.skillSim));
+  const armorRows = equipmentRows.map(row => catalog ? catalog.armor(row) : equipmentArmorAC(row, st.skillSim));
   const armorAC = {base:armorACContext(st.skillSim).base,
     raw:armorRows.reduce((s,r)=>s+r.raw,0),effective:armorRows.reduce((s,r)=>s+r.effective,0),
     additions:armorRows.reduce((s,r)=>s+r.addition,0)};
@@ -115,7 +118,9 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   const hitWithMagic = values => globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.magicToHit(
     orderedState.composite,values.magic,ordinaryHit(values.hitCache),inputs.equipmentBuffWorld ?? 0)
     || {after:ordinaryHit(values.hitCache),rate:0,addition:0};
-  const conversionAt = values => calcConversions(st,{...values,str:baseStats.str,drunk:baseStats.drunk});
+  const movementRates=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.movementRates?.(resolvedRows,inputs.equipmentBuffWorld ?? 0);
+  const movementAt=values=>movementRates?MOE_EQUIPMENT_BUFF_NUMERICS.standardMovement(values,movementRates):values.speed;
+  const conversionAt = values => calcConversions(st,{...values,speed:movementAt(values),str:baseStats.str,drunk:baseStats.drunk});
   const addConversions = (value,conversion) => {
     for (const source of conversion.sourceOrder) value=f(value+conversion.sourceAdds[source]);
     return value;
@@ -130,13 +135,14 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     attackReference:values=>addConversions(Math.max(0,values.attackCache,ordinaryAttack(values.attackCache)),conversionAt(values)),
     hitReference:values=>Math.max(0,values.hitCache,hitWithMagic(values).after)
   });
-  const stats = {...baseStats,magic:ordered.values.magic,speed:ordered.values.speed};
+  const movementSpeed=movementAt(ordered.values);
+  const stats = {...baseStats,magic:ordered.values.magic,speed:f(movementSpeed)};
   const defense = ordered.values.defense;
   const pctStats = {stats,steps:ordered.steps.filter(s=>s.percentage && ["magic","speed"].includes(s.key))
     .map(s=>({...s,percent:s.amount,add:s.delta}))};
   const magicToHitConversion = hitWithMagic(ordered.values);
   const playerHit = magicToHitConversion.after;
-  const totalStats = {...ordered.values,hit:playerHit};
+  const totalStats = {...ordered.values,speed:stats.speed,hit:playerHit};
   const statBeforeLimits = ordered.rawValues;
   const effectiveStatIncreases = {};
   for (const [key,,,prop] of MOE_ORDERED_STATS.fields) {
@@ -170,7 +176,8 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   const racialAtk = f(f(stats.str)*f(.2)*f(raceCoeff/.2));
   const baseNaturalAtk = ordinaryAttack(0);
   const weaponAtk = baseNaturalAtk-racialAtk;
-  const conv = calcConversions(st, stats);
+  // Keep 266's intermediate precision until the speed-to-attack step.
+  const conv = calcConversions(st, movementRates ? {...stats,speed:movementSpeed} : stats);
 
   // 攻撃力加算上限の基準:
   // 武器攻撃力 + 種族ごとの基礎攻撃力は基礎攻撃力。
@@ -251,18 +258,18 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   const finalCap = parseFloat(inputs.finalCap) || 0;
   // Technique caps have already been applied to each hit, before summation.
   const finalDamage = !technique && finalCap > 0 ? Math.min(rawDamage, finalCap) : rawDamage;
-  const slots = buffSlotCountForState(st, resolvedRows);
+  const slots = buffSlotCountForState(st, resolvedRows, !!catalog);
   const followupApi=globalThis.MOE_ATTACK_FOLLOWUPS;
   const attackFollowups=followupApi?.calculate(followupApi.collect(selectedWeapon,resolvedRows),
     {attackType:inputs.attackType,technique,finalCap:Math.max(0,finalCap)}) || {rows:[],expected:0,complete:true,dpsComplete:true};
   const attackExpectedDamage=finalDamage==null ? null : finalDamage+attackFollowups.expected;
   const unsupportedBuffIds=new Set((globalThis.MOE_PLAYER_CATALOG_ADDITIONS?.buffs||[]).map(b=>b.id));
   const unsupportedBuffs=resolvedRows
-    .filter(row=>row.enabled&&!row.excluded&&(globalThis.MOE_WIKI_PLAYER_EFFECTS?.incomplete(row)??unsupportedBuffIds.has(row.catalogRuleId))).map(row=>row.name);
+    .filter(row=>row.enabled&&!row.excluded&&(globalThis.MOE_WIKI_PLAYER_EFFECTS?.blocksCombat?.(row)??globalThis.MOE_WIKI_PLAYER_EFFECTS?.incomplete(row)??unsupportedBuffIds.has(row.catalogRuleId))).map(row=>row.name);
 
   return {
     ...(unsupportedBuffs.length?{unsupportedBuffs}:{}),
-    skillPlusTotals, attackDelayBSources, totalStats, statBeforeLimits, effectiveStatIncreases, magicToHitConversion,
+    skillPlusTotals, attackDelayBSources, totalStats, statBeforeLimits, effectiveStatIncreases, magicToHitConversion, movementRates,
     orderedStatSteps:ordered.steps, ammoPerformance, effectiveDamage,
     stats, pctStats, conv, pctAtkCalc, spirit, magicCoeff, baseMagicFromSpirit, flatStatRaw, equipmentRaw, extraStats, armorAC, defense,
     racialAtk, weaponAtk, weaponDamage, weaponWeight, selectedWeapon, selectedAmmo, effectiveWeapon, skillModInfo, baseNaturalAtk, conversionAtk, baseAtk, flatAtkRaw, extraRawBeforePct, cappedAddRawBeforePct, cappedAddBeforePct, atkBeforePct, atkPctMode, atkBuffRaw, atkCap, atkBuffCapped, atk,
@@ -270,7 +277,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     rawDamage, finalDamage, attackFollowups, attackExpectedDamage, slots, petParty, specialMultiplier, damagePrediction, techniqueContext, weaponElementPercents,
     baseTargetAC, npcAcDelta, effectiveTargetAC: ac,
     equippedWeaponSkill, weaponSkillHit, playerHit, baseTargetEvasion, npcEvasionDelta, effectiveTargetEvasion, rawHitRatePct, hitRatePct,
-    forcedEvasion: activeForcedEvasionFromState(st),
+    forcedEvasion: activeForcedEvasionFromState(st,resolvedRows),
     targetRace, weaponSpecial
   };
 }
@@ -281,11 +288,11 @@ function slotRowName(row, fallback) {
   return group ? `${name} [${group}]` : name;
 }
 /* バフ24枠の使用数を数える。装備以外Buffは効果が複数あっても1行=1枠。 */
-function buffSlotCountForState(st, rows=normalizeCompositeRows(st.composite)) {
+function buffSlotCountForState(st, rows=normalizeCompositeRows(st.composite), countOnly=false) {
   const details = [
     ["マスタリー", (st.other || []).filter(r => r.source === "skillSimMastery" && r.enabled && !r.excluded).flatMap(r =>
       Array.from({length:Math.max(0, Math.trunc(r.buffSlotCost ?? 1))}, () => `${r.name}（${r.note}）`))],
-    ["装備外", rows.filter(r => r.enabled && !r.excluded && r.slot && compositeHasEffect(r)).map(r => `${slotRowName(r, "装備以外Buff")}（${compositeEffectText(r)}）`)],
+    ["装備外", rows.filter(r => r.enabled && !r.excluded && r.slot && compositeHasEffect(r)).map(r => countOnly ? r.name : `${slotRowName(r, "装備以外Buff")}（${compositeEffectText(r)}）`)],
     ["割合", (st.pct || []).filter(r => r.enabled && !r.excluded && r.slot).map(r => slotRowName(r, "割合Buff"))],
     ["実数", normalizeFlatRows(st).filter(r => r.enabled && !r.excluded && r.slot).map(r => slotRowName(r, "実数加算"))],
     ["変換", (st.conv || []).filter(r => r.enabled && !r.excluded && r.slot).map(r => slotRowName(r, "ステータス変換"))],

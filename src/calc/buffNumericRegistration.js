@@ -22,11 +22,32 @@
       ...(Number.isFinite(e.count)?{count:e.count}:{}),...(Number.isFinite(e.total)?{total:e.total}:{}),...(Number.isFinite(e.intervalSeconds)?{intervalSeconds:e.intervalSeconds}:{})};
     if(e.kind===2&&bundle.row.isAttack&&!/回復/.test(record.name))record.name='ダメージ（指定したばらつき）';
     values.push(record);
+    if(canApply&&rootId===9509&&e.kind===244&&e.selector===5&&e.unit==='倍'&&e.value>1){
+      output.special=e.value;output.specialTarget='chaos';applied.push(e.id);
+    }
     if(canApply&&e.kind===247&&e.selector===0&&e.unit==='%'){fields.set('dmgPct',(fields.get('dmgPct')||0)+e.value);applied.push(e.id);}
     if((canApply||e.definitionId===rootId&&bundle.row.prior&&e.fields?.every(field=>Number.isFinite(old[field])&&old[field]!==0))&&[41,147].includes(e.kind)&&Array.isArray(e.fields)&&e.fields.length){for(const field of e.fields){if(Number.isFinite(e.value)){fields.set(field,(fields.get(field)||0)+e.value);applied.push(e.id);}}}
     if((canApply||e.definitionId===rootId&&bundle.row.prior&&Number.isFinite(old.extraCritRatePct))&&e.kind===112&&e.selector===1){fields.set('extraCritRatePct',(fields.get('extraCritRatePct')||0)+e.value);applied.push(e.id);}
     for(const [kind,field]of [[108,'extraAttackDelayPct'],[109,'extraMagicDelayPct']])if(e.definitionId===rootId&&e.kind===kind&&Number.isFinite(old[field])&&e.unit==='倍'){
       fields.set(field,(e.value-1)*100);applied.push(e.id);
+    }
+    if(canApply && e.active!==false && e.value && e.unit==='%' && (e.kind===274||e.kind===275)){
+      const element=({2:'無',3:'火',4:'水',5:'風',6:'地'})[e.selector];
+      const spell=e.kind===274 && e.selector===0;
+      if((spell && (rootId!==14390 || input.singleStrike)) || (e.kind===275 && element)){
+        skillEffects.push({key:spell?'custom':'elementDamagePct',name:spell?'魔法与ダメージ':element+'属性',value:e.value,scope:'display',unit:'%'});
+        applied.push(e.id);
+      }
+    }
+    if(canApply&&[167,196].includes(e.kind)&&skillNames[e.selector]){
+      const name=skillNames[e.selector]+(e.kind===167?'命中用技能':'固定威力用技能');
+      skillEffects.push({key:'custom',name,value:e.value,scope:'display',unit:''});applied.push(e.id);
+    }
+    if(canApply&&e.kind===109&&e.unit==='倍'&&!Number.isFinite(old.extraMagicDelayPct)){
+      fields.set('extraMagicDelayPct',(e.value-1)*100);applied.push(e.id);
+    }
+    if(canApply&&e.kind===108&&e.unit==='倍'&&!Number.isFinite(old.extraAttackDelayPct)&&e.value>0&&e.value<1){
+      skillEffects.push({key:'attackDelayB',name:'全武器',value:(1-e.value)*100,scope:'display',unit:'%'});applied.push(e.id);
     }
     if(canApply&&e.kind===235&&skillNames[e.selector]){skillEffects.push({key:'skillPlus',name:skillNames[e.selector],value:e.value,scope:'both',unit:''});applied.push(e.id);}
     if(canApply&&e.naturalRecovery&&Number.isFinite(e.naturalRecovery.perMinute)){
@@ -53,7 +74,12 @@
    }
    for(const child of children){childIds.add(child.id);timeNames.set(child.id,child.name);const area=e.kind===9&&e.selectedChild===child&&(child.recipient==='陣内PC'||e.areaBindingConfirmed===true&&/PC|術者|使用者|プレイヤー/.test(child.recipient||''));for(const q of child.effects||[])visit(q,(e.generatedActionBinding?.candidateOnly?'候補（選択条件未確定）：':'')+(child.name||'付与効果'),area);}
   }
-  for(const e of result.effects)if(e.definitionId===rootId||!childIds.has(e.definitionId))visit(e,'',e.definitionId===rootId&&bundle.row.recipient==='player'&&!e.conditional);
+  // Some reviewed self-casts were unresolved in the generic recipient
+  // import. Do not extend this to enemy, pet or on-hit transfers.
+  const self=bundle.row.recipient==='player'||[83,1633,13605,9509].includes(rootId)||
+    (input.assumeActivation===true&&[1570,14487,1632,347].includes(rootId))||
+    (input.singleStrike===true&&[11268,11025,13084].includes(rootId));
+  for(const e of result.effects)if(e.definitionId===rootId||!childIds.has(e.definitionId))visit(e,'',e.definitionId===rootId&&self&&!e.conditional);
   for(const physical of result.physicalResults||[])if(Number.isFinite(physical.value))values.push({id:physical.definitionId+':physical',name:'物理ダメージ（指定したばらつき）',value:physical.value,unit:'HP',scope:physical.definitionId===rootId?'本体':physical.name||'追加の攻撃',estimated:false});
   for(const range of result.rangeProjection||[])if(Number.isFinite(range.after))values.push({id:range.kind+':range',name:range.kind===245?'補正後の範囲半径':'補正後の射程',value:range.after,unit:'',scope:'指定した条件',estimated:false});
   if(Number.isFinite(result.attack?.average))values.push({id:'attack:average',name:'平均ダメージ',value:result.attack.average,unit:'HP',scope:'本体',estimated:false});
@@ -61,9 +87,41 @@
   // No evaluated condition, result, or unsupported item is represented by zero.
   output.catalogNumeric={version:1,key:bundle.row.key,values,pending,applied,estimatedFields:[...estimatedFields],times:result.times.filter(t=>t.supported&&Number.isFinite(t.seconds)).map(t=>({definitionId:t.definitionId,name:timeNames.get(t.definitionId)||'付与された効果',seconds:t.seconds,conditional:!!t.conditional})),inputs:params};
   const rootTime=output.catalogNumeric.times.find(t=>t.definitionId===rootId);if(rootTime)output.durationSeconds=rootTime.seconds;
-  output.extraEffects=[...(old.extraEffects||[]).filter(e=>!(e.key==='custom'&&/^(?:計算未対応[:：]|効果量 )/.test(e.name||''))&&!(e.key==='skillPlus'&&skillEffects.some(q=>q.name===e.name))),...skillEffects];
+  output.extraEffects=[...(old.extraEffects||[]).filter(e=>!(e.key==='custom'&&/^(?:計算未対応[:：]|効果量 )/.test(e.name||''))&&!skillEffects.some(q=>q.key===e.key&&q.name===e.name)),...skillEffects];
   // Values are displayed from structured records. HP damage/healing and conditional
   // children are never turned into permanent character-stat bonuses.
+  // Gun skill reuse is distinct from flat attack delay. Keep the skill
+  // restriction for the existing non-additive shortening selector.
+  if (rootId===2429 || rootId===1570 && input.assumeActivation===true) {
+    const factor=values.find(v=>v.id===rootId+':0')?.value;
+    if (factor>0 && factor<1) {
+      output.extraEffects.push({key:'attackDelayB',name:'銃器',value:Math.round((1-factor)*1e5)/1e3,unit:'%',scope:'display'});
+      applied.push(rootId+':0');
+    }
+  }
+  // Only the explicitly selected received state, never the whole dance,
+  // contributes. One child snapshot per recipient, irrespective of pulses.
+  const childId=({511:1103,513:1104,509:1101,395:1490})[rootId];
+  if (childId && input.receivedEffect===true) {
+    const time=output.catalogNumeric.times.find(t=>t.definitionId===childId);
+    const read=index=>{
+      const id=childId+':'+index,record=values.find(v=>v.id===id);
+      if (!Number.isFinite(record?.value)) throw Error('付与効果の量が未確定です');
+      applied.push(id);
+      return record.value;
+    };
+    if (!(time?.seconds>0)) throw Error('付与効果の時間が未確定です');
+    if (childId===1103) {
+      output.extraCritRatePct=read(0);output.extraHit=read(1);
+    } else if (childId===1104) output.extraAttackDelay=read(0);
+    else if (childId===1101) output.extraMagicDelayPct=(read(0)-1)*100;
+    else {output.extraHit=read(1);output.flatSpeed=read(4);}
+    output.durationSeconds=time.seconds;
+    output.catalogNumeric.times=[{...time,conditional:false}];
+    output.catalogNumeric.pending=pending.filter(p=>p.id!==(rootId+':'+(rootId===395?1:0)));
+    output.clientBuffDefinitionId=String(childId);
+    output.note=childId===1490?'しゃがみ撃ち中のみ。ジャンプ・持ち替えなし。':'支援を受けた直後の1回分。連続受理は加算しません。';
+  }
   return output;
  }
  function install(){

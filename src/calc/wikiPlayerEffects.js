@@ -87,10 +87,22 @@
     const publicNames=new Set(data.rows.map(r=>norm(r.name)));
     root.MOE_REVIEWED_BUFF_CATALOG_EXCLUDED_NAMES=[...(root.MOE_REVIEWED_BUFF_CATALOG_EXCLUDED_NAMES||[]).filter(name=>!publicNames.has(norm(name))),...(scopeExclusions?.names||[])];
   }
+  function reviewedFood(row){
+    // 789, self, fixed magnitude, no world restriction. Never infer this
+    // from a matching name or modify the saved food catalog entry.
+    if(row.catalogRuleId!=='food-7a7c6f59055e')return row;
+    const old='魔法ディレイ：定義値（固定値側・単位未確認、計算未対応）';
+    const note=String(row.note||'').includes('魔法ディレイ定義値-15（固定値側・単位未確認、計算未対応）')?
+      '食べ物A / ホッとする味 / 魔法ディレイと移動速度が低下':row.note;
+    return {...row,extraMagicDelay:+row.extraMagicDelay||-15,flatSpeed:+row.flatSpeed||-20,note,
+      extraEffects:(row.extraEffects||[]).filter(e=>!(e.key==='custom'&&
+        (e.name===old||e.name==='呪文詠唱速度上昇・移動速度低下（既存説明、計算未対応）')))};
+  }
   function refreshState(st){
     // Only this import's catalog rows use the new adapter; a custom/legacy row
     // without casting inputs keeps its saved values and user-written fields.
     return {...st,composite:(st.composite||[]).map(row=>{
+      if(row.catalogRuleId==='food-7a7c6f59055e')return reviewedFood(row);
       if(row.catalogNumeric?.version===1)return row; // Keep the numerical engine's cast-time values; do not replace them with legacy estimates.
       const entry=byId.get(row.catalogRuleId);
       if(!entry||!row.catalogInputs)return row;
@@ -111,6 +123,23 @@
     const entry=byId.get(row.catalogRuleId);
     return entry?coverage(entry).some(s=>!s.supported)||(row.extraEffects||[]).some(e=>/入力範囲外/.test(e.name||'')):null;
   }
-  const api={data,byId,coverage,timeStatus,duration,channels,evaluate,metadataText,installCatalog,refreshState,incomplete,norm};
+  // Keep pending entries visible even when they concern resources outside
+  // the offensive model. Unknown effects still block DPS by default.
+  const separateEffects=new Map([
+    [9257,['9257:3']], [12341,['12341:0']],
+    [5889,['5889:mpRegenPerMinute','5889:hpRegenPerMinute']],
+    [3369,['3369:pending:0']], [13209,['13209:pending:0']], [4882,['4882:duration']]
+  ]);
+  function blocksCombat(row){
+    const pending=row.catalogNumeric?.pending;
+    if (!Array.isArray(pending) || !pending.length || row.catalogNumeric.version!==1) return incomplete(row);
+    const id=Number(row.clientBuffDefinitionId);
+    const allowed=separateEffects.get(id);
+    if (!allowed || !pending.every(p=>allowed.includes(p.id))) return true;
+    if (id===12341) return +row.convDrunkRate!==50;
+    if (id===9257) return !(row.flatAttack && row.extraWaterResPct);
+    return row.catalogSource!=='pet-owner-buff-v1';
+  }
+  const api={reviewedFood,blocksCombat,data,byId,coverage,timeStatus,duration,channels,evaluate,metadataText,installCatalog,refreshState,incomplete,norm};
   if(common)module.exports=api;else root.MOE_WIKI_PLAYER_EFFECTS=api;
 })(globalThis);

@@ -4,7 +4,7 @@
   'use strict';
   const C=g.MOECatalogCandidates;
   const epsilon=1e-6;
-  const minimize=new Set(['delay','cast','slots']);
+  const minimize=new Set(['delay','cast','castPct','slots']);
   function sign(key) { return minimize.has(key)?-1:1; }
   function settingsFor(raw,st,inputs) {
     const s={equipment:'all',food:'all',tech:'all',pets:'all',maxSlots:24,maxPets:3,objectives:['attack','hp','slots'],
@@ -15,6 +15,15 @@
     s.sustained=s.objectives.includes('sustainedDps');
     s.dps=s.sustained || s.objectives.includes('attackDps');
     s.conditions=s.conditions.map(c=>({...c}));
+    s.magicAction=MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.family==='magic';
+    s.techniqueAction=!!inputs.attackType && inputs.attackType!=='attack';
+    s.offense=s.dps || [...s.objectives,...s.conditions.map(c=>c.key)].some(k=>k==='attack'||k==='damage');
+    s.targetRace=normalizeTargetRaceKey(inputs.targetRace);
+    for (const [key,max] of [['boostStage',5],['manaStage',4]]) {
+      s[key]=Number(s[key]??1);
+      if (!Number.isInteger(s[key]) || s[key]<1 || s[key]>max) throw Error('チャージ段階を確認してください。');
+    }
+    s.world=+inputs.equipmentBuffWorld||0;
     if (s.dps) {
       if (inputs.attackType && inputs.attackType!=='attack') throw Error('DPS比較では計算タブの攻撃の種類を「アタック」にしてください。');
       s.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:s.critical,sustainMinutes:s.minutes,
@@ -42,8 +51,8 @@
     const t=m.totalStats, e=m.extraStats;
     const shortening=optimizerAttackDelayBSelection(m,{});
     return {attack:m.atk, damage:m.finalDamage, magic:m.stats.magic, speed:m.stats.speed, hit:m.playerHit, hitRate:m.hitRatePct,
-      hp:t.hp,mp:t.mp,st:t.st,avoid:m.forcedEvasion ?? t.avoid,ac:m.defense,crit:e.extraCritRatePct,
-      delay:e.extraAttackDelay,cast:e.extraMagicDelay,reduction:e.extraDamageReducePct,
+      hp:t.hp,mp:t.mp,st:t.st,weight:t.weight,avoid:m.forcedEvasion ?? t.avoid,ac:m.defense,crit:e.extraCritRatePct,
+      delay:e.extraAttackDelay,cast:e.extraMagicDelay,castPct:e.extraMagicDelayPct,reduction:e.extraDamageReducePct,
       shortening:shortening?.percent || 0,shorteningSource:shortening?.name || '',
       fire:t.fireRes,water:t.waterRes,earth:t.earthRes,wind:t.windRes,neutral:t.neutralRes,
       slots:m.slots.total,pets:m.petParty.total,
@@ -61,8 +70,23 @@
   // The calculator accepts prepared equipment rows. Only a single search
   // shares them. The group winners, stat caps, mastery, slots, pet count and
   // damage are still evaluated by computeMetrics on every distinct build.
-  function prepareEquipment() {
-    const normalized=new WeakMap(), effects=new WeakMap();
+  function prepareEquipment(st) {
+    const normalized=new WeakMap(), effects=new WeakMap(), buffs=new WeakMap(), armor=new WeakMap();
+    // Skill levels and source rows are immutable for one worker request.
+    // Keep group suppression, order, duration and final damage per build.
+    const mastery=expandSkillSimMasteryBuffState({...st,composite:[]});
+    const catalog={
+      masteries:active=>({...active,other:mastery.other,
+        composite:active.composite.filter(r=>r.catalogSource!=='skillSimMastery').concat(mastery.composite)}),
+      normalize:row=>{
+        if (!buffs.has(row)) buffs.set(row,normalizeCompositeRows([row])[0]);
+        return buffs.get(row);
+      },
+      armor:row=>{
+        if (!armor.has(row)) armor.set(row,equipmentArmorAC(row,st.skillSim));
+        return armor.get(row);
+      }
+    };
     const blanks=C.slots.map(slot=>defaultEquipmentCandidate(slot,true));
     function buffRow(row) {
       if (!effects.has(row)) {
@@ -70,7 +94,7 @@
         const hasEffect=equipmentBuffHasEffect(resolved);
         const stackKey=hasEffect?equipmentBuffStackKey(resolved):'';
         const prototype=hasEffect?equipmentBuffToCompositeRow(restoreEquipmentBuffCompatibilityGroups(clone(resolved))):null;
-        effects.set(row,{hasEffect,stackKey,copyComposite:()=>clone(prototype)});
+        effects.set(row,{hasEffect,stackKey,copyComposite:()=>prototype});
       }
       return effects.get(row);
     }
@@ -80,7 +104,7 @@
         return normalized.get(r);
       });
       const occupied=new Set(selected.map(r=>r.slot));
-      return {normalizedEquipment:selected.concat(blanks.filter(r=>!occupied.has(r.slot))),buffRow,equipmentBuffCompositeOnly:true};
+      return {catalog,normalizedEquipment:selected.concat(blanks.filter(r=>!occupied.has(r.slot))),buffRow,equipmentBuffCompositeOnly:true};
     };
   }
   function official(st,inputs,s,prepared=null) {
@@ -88,8 +112,16 @@
     const m=computeMetrics(st,s.dps ? {...inputs, attackType:'attack',techMultiplier:1,allowCrit:s.critical,critRate:s.critical?1:0} : inputs,capture,prepared);
     if (s.dps) {
       optimizerAttachAttackDps(m,s,capture);
-      if (s.sustained && m.attackDps.optimizationSupported) m.sustainedAttack=computeSustainedAttack(st,inputs,s.attackDps,
-        {objective:'sustainedDps',requireMotionLimit:!!s.motion,attackDps:s.attackDps},m);
+      if (s.sustained && m.attackDps.optimizationSupported) {
+        // An expiry segment needs one instantaneous DPS calculation. Running
+        // a second sustained simulation inside each segment is exponential.
+        const single={...s,sustained:false,objective:'attackDps',requireMotionLimit:!!s.motion};
+        const perSegment=prepared && {
+          resolved:capture.resolvedBuffState,
+          segment:composite=>official({...st,composite},inputs,single,prepared).m
+        };
+        m.sustainedAttack=computeSustainedAttack(st,inputs,s.attackDps,single,m,perSegment);
+      }
     }
     return {m,stats:summarize(m),resolved:capture.resolvedBuffState};
   }
@@ -124,7 +156,9 @@
     // One suppressed effect can be unavoidable for a pet package. For a
     // single requested Buff the selected row itself has to be in effect.
     for (let i=0;i<external.length;i++) {
-      if (resolved.composite[i]?._suppressedByGroup && !MOE_PET_PARTY.isPet(external[i]))
+      if (resolved.composite[i]?._suppressedByGroup && !(MOE_PET_PARTY.isPet(external[i]) &&
+          external.some((p,j)=>MOE_PET_PARTY.isPet(p) && p.catalogInputs.petId===external[i].catalogInputs.petId &&
+            resolved.composite[j]?.enabled && !resolved.composite[j]._suppressedByGroup)))
         reasons.push('競合により無効　'+external[i].name);
     }
     penalty+=reasons.length*10;
@@ -153,6 +187,10 @@
     }
     const main=mainWeapon(gear);
     if (s.weapon && !main?.weaponSkills.includes(s.weapon)) return false;
+    for (const u of buffs) if (u.requires && !gear.some(e=>e &&
+        u.requires.includes(C.equipmentEffectId(C.materialize(e,s))))) return false;
+    if (main?.projectile!=='gun' && buffs.some(u=>u.rows.some(r=>r.catalogInputs?.receivedEffect &&
+        String(r.clientBuffDefinitionId)==='1490'))) return false;
     if (gear[2] && (!main?.projectile || gear[2].ammo && gear[2].ammo!==main.projectile)) return false;
     if (s.dps && (!main || !main.body.interval || main.projectile && !gear[2])) return false;
     return true;
@@ -172,7 +210,9 @@
     const effects=[extraStatsEffectText(row,'base'),equipmentEffectText(row)].flatMap(t=>t.split(' / ')).filter(Boolean);
     if (row.weaponDamage) effects.unshift('武器ダメージ '+fmt(row.weaponDamage,1));
     if (row.weaponAttackInterval) effects.push('攻撃間隔 '+fmt(row.weaponAttackInterval,1));
-    const bonus=row.equipBuffEnabled?equipmentBuffEffectText(row):'';
+    let bonus=row.equipBuffEnabled?equipmentBuffEffectText(row):'';
+    if (row.equipBuffEnabled && [1262,1266].includes(+row.equipBuffTechnicId))
+      bonus+=(+row.equipBuffTechnicId===1266?' 被クリティカル関連':' 攻撃力・防御力関連')+'（発動条件・対象未確定のため未加算）';
     return {effects:[...new Set(effects)].join(' / '),bonus:bonus==='効果なし'?'':bonus};
   }
   function present(result,s) {
@@ -187,15 +227,79 @@
       e.stackKey=equipmentBuffStackKey(resolved);
       if (e.stackKey && equipmentBuffHasEffect(resolved)) stack.set(e.stackKey,e);
     }
-    return {stats,missing,reasons,suppressed,warnings,ok:result.penalty===0,
+    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,missing,reasons,suppressed,warnings,ok:result.penalty===0,
       gear:gear.filter(Boolean).map(e=>{
         const row=C.materialize(e,s);
         const latest=stack.get(e.stackKey);
         return {key:e.key,slot:C.slots[e.slot],id:e.id,index:e.index,fixed:e.fixed,row,
           info:e.info || (e.info=equipmentInfo(row)),duplicate:latest && latest!==e?C.slots[latest.slot]:''};
       }),
-      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,
-        info:u.info || (u.info=u.rows.map(compositeEffectText)),indexes:u.indexes,timed:u.timed,incomplete:u.incomplete}))};
+      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,
+        info:u.info || (u.info=u.rows.map(row=>[compositeEffectText(row),
+          ...(row.catalogNumeric?.pending||[]).map(p=>'未計算　'+p.name)].filter(Boolean).join(' ／ '))),indexes:u.indexes,timed:u.timed,incomplete:u.incomplete}))};
+  }
+  // Certified bound for additive primary objectives in smaller catalogs.
+  // Derive it from normalized rows, never from the compact ordering hints.
+  // A grouped Buff may contribute its full amount or zero. Ignoring conflicts
+  // and negative Buffs therefore produces an upper bound even with overrides.
+  const flatObjectives={crit:'extraCritRatePct',delay:'extraAttackDelay',cast:'extraMagicDelay',
+    castPct:'extraMagicDelayPct',reduction:'extraDamageReducePct'};
+  function boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,until,timeUp}) {
+    const target=s.objectives[0],prop=flatObjectives[target],dir=sign(target);
+    const skill=target.startsWith('skill:')?target.slice(6):'';
+    const ceiling=row=>{
+      const r=normalizeCompositeRows([row])[0];
+      const value=skill?skillPlusTotalsFromResolvedState(st,[r])[skill]:r[prop];
+      return Math.max(0,dir*(+value||0));
+    };
+    const buffBound=rows=>MOE_WIKI_PLAYER_EFFECTS.refreshState({composite:rows}).composite
+      .reduce((n,row)=>n+ceiling(row),0);
+    const gearBound=e=>{
+      const row=C.materialize(e,s),cache=prepare([row]),r=cache.normalizedEquipment[0];
+      const base={};
+      addExtraStatsInto(base,r,'base');
+      const b=r.equipBuffEnabled && cache.buffRow(r);
+      return (skill?0:dir*(base[prop]||0))+(b?.hasEffect?ceiling(b.copyComposite()):0);
+    };
+    const gear=fixedGear.slice(),chosen=fixed.slice(),domains=[];
+    let base=expandSkillSimMasteryBuffState({...st,composite:[]}).composite.reduce((n,r)=>n+ceiling(r),0);
+    for (const e of locked.values()) base+=gearBound(e);
+    for (const u of fixed) base+=buffBound(u.rows);
+    function group(slot,entries,upper) {
+      const options=[{entry:null,upper:0},...entries.map(entry=>({entry,upper:upper(entry)}))];
+      options.sort((a,b)=>b.upper-a.upper);
+      domains.push({slot,options,top:options[0].upper});
+    }
+    pool.forEach((list,i)=>{if (list.length && !locked.has(i)) group(i,list,gearBound);});
+    for (const u of free) group(-1,[u],x=>buffBound(x.rows));
+    domains.sort((a,b)=>b.top-a.top);
+    const suffix=[0];
+    for (let i=domains.length-1;i>=0;i--) suffix.unshift(suffix[0]+domains[i].top);
+    // Decline exceptional magnitudes for which the floating-point margin
+    // is no longer conservative. The general proposal path still runs.
+    if (!Number.isFinite(base) || Math.abs(base)>1e8 ||
+        domains.some(d=>d.options.some(x=>!(Math.abs(x.upper)<1e6)))) return false;
+    let stopped=false;
+    function visit(i,score) {
+      if (performance.now()>=until || timeUp()) {stopped=true;return;}
+      steps.exactNodes++;
+      // Keep ties for secondary objectives and the deterministic tie-break.
+      if (best[2]?.penalty===0 && score+suffix[i]+1e-4<best[2].rank[0]) {
+        steps.exactPruned++;return;
+      }
+      if (i===domains.length) {evaluate(gear,chosen);return;}
+      const {slot,options}=domains[i];
+      for (const {entry,upper} of options) {
+        if (slot>=0) gear[slot]=entry;
+        else if (entry) chosen.push(entry);
+        visit(i+1,score+upper);
+        if (slot<0 && entry) chosen.pop();
+        if (stopped) break;
+      }
+      if (slot>=0) gear[slot]=null;
+    }
+    visit(0,base);
+    return !stopped && !timeUp();
   }
   async function search(request,report=()=>{}) {
     const start=performance.now();
@@ -212,7 +316,7 @@
       current.damage=null;
     }
     const baseline=official({...st,equipment:[],composite:[]},inputs,s).stats;
-    const prepare=prepareEquipment();
+    const prepare=prepareEquipment(st);
     let last=-Infinity;
     const progress=(phase,count,total)=>{
       if (performance.now()-last>120) {last=performance.now();report({phase,count,total});}
@@ -220,6 +324,25 @@
     report({phase:'候補を準備中',current});
     const {pool,locked}=C.equipmentPool(st,s,policy,progress);
     const {units,stats:coverage}=await C.externalPool(st,s,progress);
+    const providers=new Map();
+    for (const group of pool) for (const e of group) if (e.grants) {
+      if (!providers.has(e.grants)) providers.set(e.grants,[]);
+      providers.get(e.grants).push(e);
+    }
+    for (let i=units.length-1;i>=0;i--) {
+      const u=units[i];
+      if (!u.requires) continue;
+      u.providers=u.requires.flatMap(id=>providers.get(id)||[]);
+      if (!u.providers.length) {
+        if (u.fixed) throw Error('固定Buff「'+u.name+'」の発動に必要な装備がありません。'+u.note);
+        units.splice(i,1);
+        if (!u.indexes) {
+          coverage.skipped++;
+          const reason='発動に必要な装備が候補にありません';
+          coverage.excludedByReason[reason]=(coverage.excludedByReason[reason]||0)+1;
+        }
+      } else for (const e of u.providers) (e.grantees??=[]).push(u);
+    }
     const fixed=units.filter(u=>u.fixed),free=units.filter(u=>!u.fixed);
     const required=[...locked.values(),...fixed];
     for (const pin of s.pins || []) {
@@ -233,11 +356,13 @@
       food:units.filter(u=>u.kind==='food').length,tech:units.filter(u=>u.kind==='tech').length,pets:units.filter(u=>u.kind==='pets').length,
       incomplete:coverage.incomplete,skipped:coverage.skipped,excludedByReason:coverage.excludedByReason,
       registered:units.filter(u=>u.indexes).length};
-    const started=performance.now(), deadline=started+s.budget*1000;
+    const started=performance.now(), deadline=started+Math.min(s.budget*1000,
+      s.lane===1 && Number.isFinite(s.deadline) ? Math.max(0,s.deadline-Date.now()) : Infinity);
     const seen=new Set(), best=[];
+    const steps={pareto:0,beam:0,rebuilds:0,bounded:0,pruned:0,exactNodes:0,exactPruned:0};
     let evaluated=0,lastId='',expired=false,firstMs=null;
     function timeUp() {if (performance.now()>=deadline) expired=true;return expired;}
-    function status() {return {current,counts,evaluated,firstMs,preparationMs:started-start,elapsedMs:performance.now()-start,
+    function status() {return {current,counts,large:combinations>1200,steps:{...steps},evaluated,firstMs,preparationMs:started-start,elapsedMs:performance.now()-start,
       searchMs:performance.now()-started,expired,feasible:best.filter(r=>!r.penalty).length};}
     function notify(force=false) {
       const now=performance.now();
@@ -258,7 +383,7 @@
       const checked=checks(m,stats,resolved,s,active.composite);
       const rank=s.objectives.map(k=>Number.isFinite(value(stats,k))?value(stats,k)*sign(k):-Infinity);
       rank.push(-stats.slots,-buffs.length,-active.equipment.length);
-      const result={key,gear:gear.slice(),buffs:buffs.slice(),rank,stats,...checked,warnings:m.unsupportedBuffs || []};
+      const result={key,gear:gear.slice(),buffs:buffs.slice(),rank,stats,raw:m.statBeforeLimits,...checked,warnings:m.unsupportedBuffs || []};
       if (best.length<8 || compare(result,best[best.length-1])<0) {
         best.push(result);
         best.sort(compare);
@@ -269,8 +394,9 @@
       notify(first || evaluated===1);
       return result;
     }
-    notify(true);
     const combinations=pool.reduce((n,list,i)=>n*(locked.has(i)?1:list.length+1),2**free.length);
+    let boundedComplete=false;
+    notify(true);
     if (combinations<=1200) {
       // Full enumeration for small, constrained catalogs, including blank slots.
       const gear=fixedGear.slice(), chosen=fixed.slice();
@@ -291,13 +417,19 @@
       }
       equip(0);
     } else {
-      g.MOECatalogProposals.explore({pool,locked,units,fixed,free,fixedGear,s,baseline,st,inputs,best,timeUp,evaluate,
-        sign,gap,value,mainWeapon,notify});
+      if (!s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
+          (Object.hasOwn(flatObjectives,s.objectives[0]) || s.objectives[0].startsWith('skill:')) &&
+          !inputs.timedBuffScenario && !inputs.combatCatalogScenario && !s.dps) {
+        boundedComplete=boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,
+          until:started+s.budget*300,timeUp});
+      }
+      if (!boundedComplete) g.MOECatalogProposals.explore({pool,locked,units,fixed,free,fixedGear,s,baseline,st,inputs,best,timeUp,evaluate,
+        compare,sign,gap,value,mainWeapon,notify,steps});
     }
     timeUp();
     const valid=best.filter(result=>!result.penalty);
     return {...status(),results:valid.slice(0,3).map(r=>present(r,s)),closest:valid.length?null:present(best[0],s),
-      smallComplete:combinations<=1200 && !expired};
+      boundedComplete,smallComplete:combinations<=1200 && !expired};
   }
   g.MOECatalogSearch=Object.freeze({search,settingsFor,summarize,official});
 })(globalThis);

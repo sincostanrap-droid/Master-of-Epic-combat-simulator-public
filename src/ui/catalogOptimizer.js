@@ -28,7 +28,18 @@
     }
     return config;
   }
-  g.MOECatalogOptimizerConfig=Object.freeze({resultConfig});
+  // Both workers use the same exact, lexicographic ranking. A duplicate
+  // reached from another seed must never occupy a second result slot.
+  function mergeResults(items) {
+    const unique=new Map();
+    for (const item of items) if (item) unique.set(item.key,item);
+    return [...unique.values()].sort((a,b)=>{
+      if (a.penalty!==b.penalty) return a.penalty-b.penalty;
+      for (let i=0;i<a.rank.length;i++) if (a.rank[i]!==b.rank[i]) return b.rank[i]-a.rank[i];
+      return a.key<b.key?-1:a.key>b.key?1:0;
+    }).slice(0,3);
+  }
+  g.MOECatalogOptimizerConfig=Object.freeze({resultConfig,mergeResults});
   if (typeof document==='undefined') return;
   const root=document.getElementById('catalogOptimizer');
   if (!root) return;
@@ -38,14 +49,14 @@
   const checked=id=>find(id).checked;
   const esc=value=>escapeHtml(String(value??''));
   const labels={attack:'攻撃力',damage:'1回のダメージ',attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
-    magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
-    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',speed:'移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
+    magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',weight:'最大所持重量',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
+    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
     wind:'耐風属性',neutral:'耐無属性',slots:'Buff枠',pets:'自分のペット',hitRate:'命中率'};
-  const direction=k=>['slots','pets','delay','cast'].includes(k)?-1:1;
+  const direction=k=>['slots','pets','delay','cast','castPct'].includes(k)?-1:1;
   const objectives=()=>['Primary','Secondary','Third'].map(val).filter(Boolean);
   const label=k=>labels[k] || (k.startsWith('skill:')?k.slice(6)+'強化':k);
   const stat=(o,k)=>k.startsWith('skill:') ? (o?.[k] || 0) : o?.[k];
-  const unit=k=>['crit','shortening','reduction','hitRate'].includes(k)?'%':'';
+  const unit=k=>['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
   const digits=k=>['hp','mp','st','slots','pets'].includes(k)?0:1;
   const format=(k,n)=>Number.isFinite(n)?fmt(n,digits(k))+unit(k):'—';
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
@@ -80,8 +91,8 @@
       objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),weapon:val('Weapon'),
       maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),requireSkills:checked('Require'),
-      completeOnly:checked('Complete'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
-      budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
+      completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
+      boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
       pins:Array.from(pins,([key,name])=>({key,name})),
       conditions:Array.from(find('Conditions').children,row=>({
@@ -203,14 +214,18 @@
     find('DowntimeLabel').hidden=!sustain || s.renew!=='refresh';
     find('Downtime').disabled=find('DowntimeLabel').hidden;
     find('Complete').disabled=dps;
+    find('SingleStrike').disabled=dps;
     find('Quality').disabled=find('Enhancement').disabled=s.equipment!=='all';
     find('Skill').disabled=s.tech!=='all';
     find('Magic').disabled=!['own','all'].includes(s.tech);
+    find('BoostStage').disabled=find('ManaStage').disabled=!['own','all'].includes(s.tech);
     find('Level').disabled=s.pets!=='all';
     const parts=[];
     if (s.tech==='all') parts.push('付与スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
     if (s.tech==='own') parts.push('新規の技は現在のスキル・付与時の魔力 '+s.casterMagic);
     if (s.pets==='all') parts.push('新規ペット Lv'+s.petLevel);
+    if (['own','all'].includes(s.tech) && (s.boostStage>1 || s.manaStage>1))
+      parts.push('Boost '+s.boostStage+'段階・アクムレイト マナ '+s.manaStage+'段階を仮定');
     if (s.minDuration>0) parts.push('時間不明は除外');
     text('Assumptions',parts.join(' ／ '));
   }
@@ -336,7 +351,7 @@
     try {
       const cfg=source==='current'?{state:clone(state),inputs:collectInputs()}:snapshot();
       const m=computeMetrics(cfg.state,cfg.inputs);
-      const summary={attack:m.atk,damage:m.finalDamage,magic:m.stats.magic,hp:m.totalStats.hp,mp:m.totalStats.mp,st:m.totalStats.st,
+      const summary={attack:m.atk,damage:m.finalDamage,magic:m.stats.magic,hp:m.totalStats.hp,mp:m.totalStats.mp,st:m.totalStats.st,weight:m.totalStats.weight,speed:m.stats.speed,
         hit:m.playerHit,avoid:m.forcedEvasion??m.totalStats.avoid,ac:m.defense,crit:m.extraStats.extraCritRatePct,delay:m.extraStats.extraAttackDelay,slots:m.slots.total};
       overview=metricGrid(summary,null,metrics);
     } catch {overview='<p>計算タブの入力を確認してください。</p>';}
@@ -396,7 +411,7 @@
     const removed=[...before].filter(([slot])=>!result.gear.some(e=>e.slot===slot)).map(([,name])=>name);
     const buffs=result.buffs.map((u,i)=>{
       const names=u.rows.map((r,j)=>`<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${detail('効果',[u.info[j]])}`).join('');
-      return `<li><div><span>${{food:'食べ物',pets:'ペット支援',tech:'技・魔法など'}[u.kind]}</span>${names}</div>${exclude('buffs',i,u)}</li>`;
+      return `<li><div><span>${{food:'食べ物',pets:'ペット支援',tech:'技・魔法など'}[u.kind]}</span>${names}${u.note?'<small>'+esc(u.note)+'</small>':''}</div>${exclude('buffs',i,u)}</li>`;
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
     const notes=[];
@@ -455,11 +470,58 @@
       },120);
     } else if (runStart) text('Clock',seconds(performance.now()-runStart));
   }
+  // Optional second search on a different seed schedule. The first worker
+  // owns the deadline. Startup, failure and teardown never block its answer.
+  let peer=null,parallel=null;
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261221-beam9',document.baseURI);
+  const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
+  function closePeer() {
+    if (peer) peer.terminate();
+    peer=null;
+  }
+  function showBest(preview) {
+    const top=mergeResults([found[0],preview])[0];
+    if (top && top!==found[0]) {found=[top];active=0;drawResult();}
+  }
+  function startPeer(data) {
+    if (parallel || !data.large || !checked('Parallel')) return;
+    const cores=navigator.hardwareConcurrency || 2;
+    if (cores<4 || navigator.deviceMemory && navigator.deviceMemory<4) return;
+    const id=serial,deadline=Date.now()+request.settings.budget*1000-data.searchMs-120;
+    const extra=parallel={results:[],evaluated:0,firstMs:null};
+    try {
+      const instance=peer=new Worker(workerURL());
+      const stop=()=>{if (peer===instance) closePeer();};
+      instance.onerror=e=>{e.preventDefault();stop();};
+      instance.onmessageerror=stop;
+      instance.onmessage=({data:m})=>{
+        if (peer!==instance || id!==serial || m.id!==id || !busy) return;
+        if (m.type==='ready') {
+          if (deadline-Date.now()<250) {stop();return;}
+          instance.postMessage({id,type:'run',request:{...request,
+            settings:{...request.settings,lane:1,deadline}}});
+        } else if (m.type==='error') stop();
+        else {
+          if (m.evaluated!=null) extra.evaluated=m.evaluated;
+          const added=m.results?.length?m.results:[m.preview||m.closest];
+          if (added[0]) {
+            extra.results=mergeResults([...extra.results,...added]);
+            if (added[0].ok && extra.firstMs===null) extra.firstMs=performance.now()-runStart;
+            showBest(extra.results[0]);
+          }
+          if (m.type==='result') stop();
+        }
+      };
+      instance.postMessage({type:'init',id,scripts:scripts()});
+    } catch {closePeer();}
+  }
   function clearWorker() {
+    closePeer();parallel=null;
     if (worker) worker.terminate();
     worker=null;ready=false;pending=null;serial++;
   }
   function finish(message,error=false) {
+    closePeer();parallel=null;
     setBusy(false);
     text('Status',message);
     find('Status').classList.toggle('coError',error);
@@ -496,11 +558,14 @@
     }
     if (data.id!==serial || !busy) return;
     if (data.current) current=data.current;
+    if (data.type==='progress' && data.counts) startPeer(data);
     if (data.counts) {
       const n=data.counts;
       const info=['装備 '+n.equipment.toLocaleString()+'候補（左右別）','食べ物 '+n.food,'技等 '+n.tech,'ペット '+n.pets,
-        '評価 '+data.evaluated.toLocaleString()+'構成','準備 '+seconds(data.preparationMs)];
-      if (data.firstMs!=null) info.push('条件達成まで '+seconds(data.firstMs));
+        '評価 '+(data.evaluated+(parallel?.evaluated||0)).toLocaleString()+'回','準備 '+seconds(data.preparationMs)];
+      if (parallel?.evaluated) info.push('2並列');
+      const first=Math.min(data.firstMs??Infinity,parallel?.firstMs??Infinity);
+      if (Number.isFinite(first)) info.push('条件達成まで '+seconds(first));
       text('Diagnostics',info.join(' ／ '));
       if (find('Coverage').hidden) {
         const reasons=Object.entries(n.excludedByReason).sort((a,b)=>b[1]-a[1]).map(([reason,count])=>reason.replace(/。$/,'')+' '+count+'件');
@@ -511,30 +576,31 @@
     }
     if (data.type==='progress') {
       text('Status',data.phase+(data.total?'　'+data.count.toLocaleString()+' / '+data.total.toLocaleString():''));
-      if (data.preview) {found=[data.preview];active=0;drawResult();}
+      if (data.preview) showBest(data.preview);
       return;
     }
     if (data.type!=='result') return;
-    found=data.results.length ? data.results : (data.closest?[data.closest]:[]);
+    const combined=mergeResults([...data.results,data.closest,...(parallel?.results||[])]);
+    found=combined[0]?.ok ? combined.filter(r=>r.ok) : combined.slice(0,1);
     active=0;
-    const mode=data.smallComplete?'小規模な組み合わせの確認を完了':data.expired?'指定時間で探索を終了':'候補の比較を終了';
+    const mode=data.boundedComplete?'分枝限定で上位候補を確定':data.smallComplete?'小規模な組み合わせの確認を完了':data.expired?'指定時間で探索を終了':'候補の比較を終了';
     if (!found.length) finish('組み合わせを作れませんでした。固定・装備枠・性別・武器種・弾の指定を確認してください。',true);
-    else if (!data.results.length) finish(mode+'。条件を満たす構成は見つかりませんでした。',true);
-    else finish(mode+'　条件達成 '+data.results.length+'案'+(data.smallComplete?'':'（最適性は未確定）'));
+    else if (!found[0].ok) finish(mode+'。条件を満たす構成は見つかりませんでした。',true);
+    else finish(mode+'　条件達成 '+found.length+'案'+(data.smallComplete || data.boundedComplete?'':'（最適性は未確定）'));
     if (JSON.stringify(snapshot())!==JSON.stringify(request)) markStale();
   }
   function startWorker() {
     if (worker) return;
     if (location.protocol==='file:') throw Error('ファイルの直接表示では検索できません。ブラウザ版を開いてください。');
     if (typeof Worker==='undefined') throw Error('このブラウザではWorkerを使用できません。');
-    const instance=new Worker(new URL('src/optimizer/catalog-optimizer.worker.js?v=20261221-alpha',document.baseURI));
+    const instance=new Worker(workerURL());
     worker=instance;
     instance.onmessage=e=>{if (instance===worker) onWorker(e);};
     instance.onerror=e=>{if (instance===worker) fail('検索処理を開始できませんでした。'+(e.message||'配信ファイルを確認してください。'));};
     instance.onmessageerror=()=>{if (instance===worker) fail('計算結果を受け取れませんでした。');};
     // Static scripts live in the body. Lazy catalog scripts inserted into the
     // head must not change registration order after a visit to another tab.
-    instance.postMessage({id:serial,type:'init',scripts:Array.from(document.body.querySelectorAll('script[src]'),s=>s.src)});
+    instance.postMessage({id:serial,type:'init',scripts:scripts()});
   }
   function run(event) {
     event.preventDefault();

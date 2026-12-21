@@ -1739,19 +1739,29 @@ MoE固有の主な仮定:
               <label>技・魔法など<select id="coTech"><option value="all">全候補（理論値）</option><option value="own">必要スキル達成分</option></select></label>
               <label>最低効果時間（秒）<input id="coDuration" type="number" min="0" step="any" value="0" required></label>
             </div>
+            <label class="coCheck"><input id="coReceived" type="checkbox">ダンス受理直後・しゃがみ撃ち・特殊銃の発動中を含める</label>
+            <p class="coNote">ダンス支援は他者から受けた1回分。しゃがみ撃ちは銃器使用中に限り、ジャンプ・武器換装なし。更新込みDPSでは開始時のみ対応します。</p>
+            <label class="coCheck"><input id="coSingleStrike" type="checkbox">一撃限定の効果・バニッシュ クラウドを含める（連続DPSでは無効）</label>
+            <label class="coCheck"><input id="coStrictGear" type="checkbox">発動に必要な装備を構成に残す</label>
+            <p class="coNote">全候補では発動条件を満たし、発動後に持ち替えられると仮定します。必要装備を残す設定と必要スキル達成分では、対応付けた前提装備を維持します。</p>
             <p id="coAssumptions" class="coNote"></p>
             <details>
-              <summary>品質・付与者・除外の設定</summary>
+              <summary>品質・付与者・チャージ・除外の設定</summary>
               <div class="coPair">
                 <label>新規装備の品質<select id="coQuality"><option value="raw">通常</option><option value="HG_MG">HG / MG を仮定</option></select></label>
                 <label>ミスリル強化<select id="coEnhancement"></select></label>
                 <label>装備の性別条件<select id="coGender"><option value="">男女の混在を禁止</option><option value="男">男性</option><option value="女">女性</option></select></label>
+                <label>Boost<select id="coBoostStage"><option value="1">1段階（+5%）</option><option value="2">2段階（+10%）</option><option value="3">3段階（+20%）</option><option value="4">4段階（+40%）</option><option value="5">5段階（+80%）</option></select></label>
+                <label>アクムレイト マナ<select id="coManaStage"><option value="1">1段階</option><option value="2">2段階</option><option value="3">3段階</option><option value="4">4段階</option></select></label>
                 <label>新規ペットのLv<input id="coLevel" type="number" min="1" max="150" step="1" value="150" required></label>
                 <label>付与スキル値<input id="coSkill" type="number" min="0" max="100" step="0.1" value="100" required></label>
                 <label>付与時の魔力<input id="coMagic" type="number" min="0" max="500" step="any" value="100" required></label>
               </div>
-              <label class="coCheck"><input id="coComplete" type="checkbox" checked>計算未対応の効果がある外部Buffを除外</label>
-              <p class="coNote">登録済みBuffは登録時の値を使用。秒数の下限が0なら時間不明も含めます。DPSでは計算未対応のBuffを常に除きます。</p>
+              <p class="coNote">新規の技は選択段階に到達した状態を仮定します。チャージ中の時間や消費は含みません。登録分は元の段階を維持します。</p>
+              <label class="coCheck"><input id="coParallel" type="checkbox" checked>大規模な探索は端末に応じて最大2並列で実行</label>
+              <label class="coCheck"><input id="coComplete" type="checkbox" checked>戦闘能力の計算が不完全な外部Buffを除外</label>
+              <p class="coNote">登録済みBuffは登録時の値を使用。秒数の下限が0なら時間不明も含めます。DPSでも、未計算部分が資源消費・回復や音楽補正などに限られる支援は含めます。詳細は各効果を確認してください。</p>
+              <p class="coNote">豪脚や牙の専用補正は対応する固定威力技で評価します。グラタンは魔法ディレイ−15、移動速度−20で計算します。ブレイド追撃は未計算です。ヴァンパイア フォームはDPS検索では除外します。</p>
               <p class="coNote">装備・Buff登録の固定と除外を引き継ぎます。全装備の検索では装備カタログの固定・除外も反映します。</p>
             </details>
             <details id="coPicker">
@@ -1780,8 +1790,10 @@ MoE固有の主な仮定:
         <div id="coResults"></div>
         <details class="coPanel coHelp">
           <summary>計算の前提と制限</summary>
-          <p>指定したカタログ全体から候補を集め、装備とBuffを組み合わせて探索します。時間内に見つかった案のため、最適性の保証はありません。準備時間は探索時間に含みません。</p>
+          <p>小規模な検索では全組み合わせを調べます。加算だけで上限が分かる条件では、上位に入れない枝を省くことがあります。大規模な検索では複数部位やBuffをまとめて入れ替え、制限時間内に見つけた案を通常計算で比較します。最適性の保証はありません。準備時間は探索時間に含みません。</p>
+          <p>魔力・回避から移動速度への変換は通常移動を仮定し、競合処理後の各種類の先頭を使います。水泳、特殊な動作、場所による速度上限は含みません。種族特攻は計算タブで指定した相手の種族に合わせます。</p>
           <p>全候補の技・魔法は付与可能と仮定した理論値です。必要スキル達成分では新規の技・魔法を現在のスキルで絞ります。登録済みの支援は残ります。入手可否、習得状況、消費、特殊な発動条件、他者からの付与可否は保証しません。</p>
+          <p>「次の一撃」の強化は設定で有効にした場合だけ新規候補に入り、連続DPSからは登録分も除外します。アルゴノゥト、マスター ストレングスなどが該当します。</p>
           <p>攻撃技・即時効果・自分への数値効果を計算できない技は自動選択しません。ペット支援は付与時の値です。装備の必要スキルを外すと、通常計算と同じ性能補正で比較します。</p>
           <p>検索結果はこのタブ内に保持します。「構成JSONを保存」で、元の登録候補を残した別の構成を書き出せます。ゲームや公開版への送信は行いません。</p>
         </details>
@@ -1791,7 +1803,7 @@ MoE固有の主な仮定:
 </section>
 
 <script src="./src/domain/petParty.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/domain/attackDpsState.js?v=20261118-sustain" defer></script>
+<script src="./src/domain/attackDpsState.js?v=20261221-beam8" defer></script>
 <script src="./src/calc/sustainedAttack.js?v=20261118" defer></script>
 <script src="./src/domain/targetPresets.js?v=20261007-virtual" defer></script>
 <script src="./src/ui/attackDpsResult.js?v=20261118-sustained-search" defer></script>
@@ -1828,10 +1840,10 @@ MoE固有の主な仮定:
 <script src="./src/data/generated/catalogUpdate20261201.generated.js?v=20261201" defer></script>
 <script src="./src/data/generated/catalogUpdate20261211.generated.js?v=20261211" defer></script>
 <script src="./src/data/generated/catalogUpdate20261216.generated.js?v=20261216" defer></script>
-<script src="./src/calc/equipmentBuffNumerics.js?v=20261216" defer></script>
-<script src="./src/calc/techniqueDamage.js?v=20261211" defer></script>
+<script src="./src/calc/equipmentBuffNumerics.js?v=20261221-beam9" defer></script>
+<script src="./src/calc/techniqueDamage.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/attackTechniqueControls.js?v=20261018-final-display" defer></script>
-<script src="./src/calc/core.js?v=20261201" defer></script>
+<script src="./src/calc/core.js?v=20261221-beam8" defer></script>
 <script src="./src/calc/clientNativeBuffSlotReference.js?v=20261010-combat2" defer></script>
 <script src="./src/calc/clientStatCacheReference.js?v=20261011-numerics" defer></script>
 <script src="./src/calc/clientNativeBaseConversionReference.js?v=20261011-numerics" defer></script>
@@ -1851,7 +1863,7 @@ MoE固有の主な仮定:
 <script src="src/data/generated/buffPresentation.generated.js?v=20261008-effect-calculation"></script>
 <script src="src/domain/buffDurations.js?v=20261008-effect-calculation"></script>
 <script src="src/data/generated/wikiPlayerCatalog.generated.js?v=20261010-wiki41" defer></script>
-<script src="src/calc/wikiPlayerEffects.js?v=20261102" defer></script>
+<script src="src/calc/wikiPlayerEffects.js?v=20261221-beam9" defer></script>
 <script src="src/domain/wikiPlayerCatalog.js?v=20261010-wiki41" defer></script>
 <!-- Buff trials capture catalog dependencies at initialization; keep them after the wiki modules. -->
 <script src="./src/calc/combatAttempt.js?v=20261011-defense-buffs" defer></script>
@@ -1878,7 +1890,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/petBuffFormulas.js?v=20261102-pet-formulas" defer></script>
 <script src="./src/domain/petBuffCatalog.js?v=20261103-pet-gremlin" defer></script>
 <script src="./src/ui/petBuffCatalog.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/main.js?v=20261216" defer></script>
+<script src="./src/main.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine" defer></script>
@@ -1942,7 +1954,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/combatCalculationScope.js?v=20261020-raid" defer></script>
 <script src="./src/data/generated/combatCatalogFilters.generated.js?v=20261211" defer></script>
 <script src="./src/ui/combatConditionInputs.js?v=20261117-combat" defer></script>
-<script src="./src/calc/buffNumericRegistration.js?v=20261102" defer></script>
+<script src="./src/calc/buffNumericRegistration.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/combatCatalogTrial.js?v=20261201" defer></script>
 <script src="./src/ui/buildAnalysis.js?v=20261102-selection-fix" defer></script>
 <script src="./src/ui/showcaseSkillPlusTotals.js?v=20261018-display-precision" defer></script>
@@ -1950,6 +1962,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261221-alpha" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261221-beam9" defer></script>
 </body>
 </html>

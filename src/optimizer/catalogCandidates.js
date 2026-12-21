@@ -49,7 +49,7 @@
   function groupKeys(row) {
     return [...new Set([buffGroupName(row), ...activeBuffGroupTags(row)].filter(Boolean).map(k => k.toLowerCase()))];
   }
-  const extra = {hp:'HP',mp:'MP',st:'ST',ac:'AC',hit:'Hit',avoid:'Avoid',delay:'AttackDelay',cast:'MagicDelay',
+  const extra = {hp:'HP',mp:'MP',st:'ST',weight:'MaxWeight',ac:'AC',hit:'Hit',avoid:'Avoid',delay:'AttackDelay',cast:'MagicDelay',
     fire:'FireRes',water:'WaterRes',wind:'WindRes',earth:'EarthRes',neutral:'NeutralRes'};
   function values(row, isBuff) {
     const out = {};
@@ -58,16 +58,24 @@
     put('magic',isBuff ? row.flatMagic : row.magic);
     put('speed',isBuff ? row.flatSpeed : row.speed);
     put('crit',row.extraCritRatePct);
+    if (+row.clientBuffDefinitionId===14698) put('magicToHit',10);
+    put('power:キック',row.extraKickAttack);put('power:牙',row.extraFangAttack);
+    put('accuracy:キック',row.extraKickHit);put('accuracy:牙',row.extraFangHit);
     put('reduction',row.extraDamageReducePct);
     for (const [key,suffix] of Object.entries(extra)) {
       put(key,row['extra'+suffix]);
       put(key+'Pct',row['extra'+suffix+'Pct']);
     }
-    for (const k of ['attackPct','magicPct','speedPct','convMagicRate','convMagicSpeedRate','convSpeedRate','dmgPct']) put(k,row[k]);
-    if (+row.special>1) put('special',+row.special-1);
-    if (hasForcedEvasionValue(row.forcedEvasion)) put('forced',row.forcedEvasion);
+    for (const k of ['attackPct','magicPct','speedPct','convMagicRate','convMagicSpeedRate','convSpeedRate','convDrunkRate','dmgPct']) put(k,row[k]);
+    if (+row.special>1) put(row.specialTarget?'special:'+normalizeTargetRaceKey(row.specialTarget):'special',+row.special-1);
+    if (hasForcedEvasionValue(row.forcedEvasion)) out.forced=+row.forcedEvasion;
     for (const e of row.extraEffects || []) {
       if (e.key === 'skillPlus' && e.name) put('skill:'+e.name,e.value);
+      if (e.key==='custom' && e.name?.endsWith('固定威力用技能')) put('power:'+e.name.slice(0,-7),e.value);
+      if (e.key==='custom' && e.name?.endsWith('命中用技能')) put('accuracy:'+e.name.slice(0,-5),e.value);
+      if (e.key==='custom' && e.name==='魔法与ダメージ' && e.unit==='%') put('magicDamage',e.value);
+      if (e.key==='elementDamagePct') put('element:'+e.name,e.value);
+      if (+row.clientBuffDefinitionId===11584 && e.name==='回避から移動速度への変換率' && e.unit==='%') put('convAvoidSpeedRate',e.value);
     }
     return out;
   }
@@ -81,6 +89,8 @@
   }
   function equipmentHint(row) {
     const body = values(row,false);
+    const innate=MOE_TECHNIQUE_DAMAGE.weaponSpecial(row,'');
+    if (innate?.selected && innate.supported) body['innate:'+innate.target]=.2;
     const b = row.equipBuffEnabled ? equipmentBuffToCompositeRow(row) : null;
     const hint = b?.enabled ? buffHint(b) : null;
     const bonus = hint && (compositeHasEffect(b) || Object.keys(hint.effects).length) ? hint : null;
@@ -102,7 +112,7 @@
     update(items.map(r=>[idOf(r),r.slot,r.armorClass,r.technicId,r.addStatuses,r.extraStats,r.equipBuff,r.buffRefs]));
     update(buffCatalogItems());
     for (const k of OPTIMIZER_RUNTIME_DATA_KEYS) if (k!=='MOE_SKILL_SIM_KNOWLEDGE') update(g[k]??null);
-    return 'v2-'+(sum>>>0);
+    return 'v9-'+(sum>>>0);
   }
   function buildIndex() {
     return {revision:revision(),entries:items.map(item=>{
@@ -165,6 +175,7 @@
       // catalog index immutable across searches with different objectives.
       const entry = {key,alias,id,slot:i,origin,index,fixed:!!fixed,body:base,bonuses:hint.bonus?[{...hint.bonus}]:[],hard:hint.hard,
         row:cached, item, name:row?.name||item?.name, weapon:isWeapon, weaponSkills,
+        grants:row ? equipmentEffectId(row) : +item.technicId||0,
         both:isWeapon && (row ? optimizerWeaponUsesBothHands(row) : weaponSkills.includes('弓') || /2HAND|両手/i.test(item.weaponHand || item.equip || '')),
         projectile:isWeapon ? projectileWeaponKind(weaponInfo) : '',
         ammo:i===2 ? ({arrow:'bow',bullet:'gun'}[item?.ammoKind] || optimizerAmmoKind(weaponInfo)) : '',
@@ -215,23 +226,97 @@
     if (isFood(rules.get(buffId(row))) || /^food:/i.test(row.stackRule || '')) return 'food';
     return 'tech';
   }
+  // A prerequisite at cast time is distinct from a permanent stat effect.
+  // Values are equipment Buff IDs. Alternative granting items share a list.
+  const grantIds=new Map([
+    [11105,[11084]],[13403,[13402]],[6602,[6603]],[6572,[6561]],[7472,[7470,10974,11759]],
+    [6270,[8251]],[8370,[8369]],[9749,[9748]],[9259,[9258]],[9474,[9473]],[9704,[9703]],
+    [9876,[9875]],[10039,[10038]],[10042,[10038]],[10137,[10114]],[12206,[12205]],
+    [11775,[11838]],[11228,[11227]],[12332,[12310]],[12447,[12446]],[13472,[13471]],
+    [12399,[12395]],[13832,[13831]],[11263,[11264]],[13727,[13478]],[13097,[13096]],
+    [11025,[10988]],[1570,[1564]],[14487,[14486]],[14095,[14092]]
+  ]);
+  function equipmentEffectId(row) {
+    return row?.equipBuffEnabled ? Number(row.equipBuffTechnicId || String(row.equipBuffCatalogId||'').replace(/^technic-/,'')) : 0;
+  }
+  // Reviewed self-effects that were not classified as player-targeted by
+  // the general importer. Never admit every row with an unknown recipient.
+  const reviewedSelf=new Set([83,1633,1570,14487,9509,13605,1632,347]);
+  function actionRestriction(id,s) {
+    if ((id===379 || id===11603 || id===1632) && s.offense)
+      return '行動で解除されるか、攻撃できない状態です。';
+    if (id===1546 && s.techniqueAction && s.offense)
+      return 'リミット ブレイク中はメイン攻撃に限ります。';
+    if ((id===8002 || id===13051) && s.magicAction && s.offense)
+      return '効果中は魔法を使用できません。';
+    if (id===347 && s.dps) return '姿を隠した状態の短縮は連続DPSに使用できません。';
+    return '';
+  }
+  function activation(row,s) {
+    const rule=rules.get(row.catalogRuleId),wiki=rule?.wikiRow;
+    const id=+row.clientBuffDefinitionId || wiki?.internalId;
+    const grant=grantIds.get(id);
+    const requires=grant && (s.strictGear || s.tech==='own' || id===1570) ? grant : null;
+    const label=({
+      2429:'レゾナンス フォースを発動済みと仮定',
+      1570:'ドワーヴン ライフルの特殊効果が発動中と仮定',
+      83:'ジャンプで解除。MP消費増加は未評価',
+      13605:'命中上昇のみ。敵の攻撃を防ぐ効果は未評価',
+      9509:'カオス系への特攻',
+      347:'投げ武器を消費して姿を隠した直後の短縮',
+      379:'効果中は攻撃・技・魔法を使用不可',
+      11603:'行動またはジャンプで解除',
+      1546:'メイン攻撃専用。ジャンプで解除',
+      14487:'ドラゴン ジーン。ジャンプで解除',
+      7472:'ドライビング、レッドゾーン、トランスフォーム・タイタン！のいずれか'
+    })[id] || wiki?.info?.split(/発動に必要な\s*Buff\s*[:：]?\s*/i)[1]?.split(/\r?\n/)[0]?.trim() ||
+      (wiki && globalThis.MOE_MASTERY_CATALOG?.techniqueRequirements?.[techniqueRequirementName(wiki.name)]?.text) || '';
+    const note=[label && '発動条件　'+label,grant && (requires?'必要装備を維持':'発動後の装備変更を許可'),
+      row.catalogInputs?.chargeStage && (row.catalogInputs.chargeStage+'段階の付与に成功した状態。チャージ中の消費と時間は未評価'),
+      optimizerOneHitBuff(row) && '一撃限定',row.catalogInputs?.receivedEffect && row.note].filter(Boolean).join(' ／ ');
+    return {requires,note};
+  }
   function conditions(rule,st,s) {
     const wiki=rule.wikiRow;
     if (isFood(rule)) return {};
     // Existing explicit reviewed effects are retained even if the wiki record
     // has no recipient. Unresolved actions and attacks are never stat Buffs.
+    const id=wiki?.internalId;
+    const oneHit=optimizerOneHitBuff({clientBuffDefinitionId:id});
+    if (id===347 && !s.singleStrike || id===9509 && s.targetRace!=='chaos') return null;
+    if (actionRestriction(id,s)) return null;
+    if (oneHit && (!s.singleStrike || s.dps)) return null;
+    if (id===14390 && !s.magicAction || id===10061 && s.magicAction) return null;
+    if (id===1570 && !s.receivedEffects) return null;
     if (wiki?.isAttack || rule.wikiTimeStatus?.kind==='instant' || wiki?.recipient==='other' ||
-        (wiki && !wiki.prior && wiki.recipient!=='player')) return null;
+        (wiki && !wiki.prior && wiki.recipient!=='player' && !oneHit && !reviewedSelf.has(id))) return null;
+    const child=({511:'ダンス',513:'ダンス',509:'ダンス',395:'銃器'})[wiki?.internalId];
+    if (child && (!s.receivedEffects || (child==='ダンス' && s.tech==='own'))) return null;
     const own=s.tech==='own', req=wiki?.requirements || [];
-    if (own && (!req.length || !skillOK(req,st.skillSim.skills) ||
+    if (own && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
+    if (own && (!req.length || id!==14487 && !skillOK(req,st.skillSim.skills) ||
         !techniqueMasteryCondition(wiki,st).ok)) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
     const skill=own ? +st.skillSim.skills[skillName] : s.casterSkill;
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
     const input={skill:skill||0,magic:s.casterMagic};
+    if (oneHit) input.singleStrike=true;
+    if ([1570,14487,1632,347].includes(id)) input.assumeActivation=true;
+    if (id===9509) input.targetCategoryMatched=true;
+    if (child) {
+      input.receivedEffect=true;
+      input.skills={[child]:child==='銃器'?+st.skillSim.skills[child]||0:input.skill};
+      if (child==='銃器') {
+        if (input.skills[child]<10 || (s.weapon && s.weapon!==child)) return null;
+        input.skill=input.skills[child];
+      }
+    }
     for (const option of rule.catalogOptions || []) {
       if (option.defaultValue!=null) input[option.key]=option.defaultValue;
     }
+    if (id===11775) input.chargeStage=s.boostStage||1;
+    if (id===3745) input.chargeStage=s.manaStage||1;
+    if (s.world===1) input.world=1;
     return input;
   }
   async function externalPool(st,s,progress) {
@@ -243,6 +328,7 @@
       stats.excludedByReason[reason]=(stats.excludedByReason[reason]||0)+1;
     }
     function add(key,rows,kind,indexes,fixed) {
+      if (kind==='food') rows=rows.map(MOE_WIKI_PLAYER_EFFECTS.reviewedFood);
       const name=rows[0].name, familyId=family(rows[0]);
       const alias=buffId(rows[0])?'rule:'+buffId(rows[0]):key;
       fixed=fixed || pins.has(key) || pins.has(alias);
@@ -257,12 +343,24 @@
         const override=MOESustainedAttack.number(row.sustainDurationSeconds);
         return override ?? d;
       });
+      for (const row of rows) {
+        const id=+row.clientBuffDefinitionId || rules.get(row.catalogRuleId)?.wikiRow?.internalId;
+        const reason=actionRestriction(id,s);
+        if (reason) return reject(reason);
+      }
+      if (s.dps && rows.some(optimizerOneHitBuff))
+        return reject('一撃限定の効果は連続DPSに使用できません。');
       if (s.minDuration>0 && timed.some(d=>!(d>=s.minDuration))) return reject('効果時間が不足または不明です。');
       if (!indexes && timed.some(d=>d===0)) return reject('即時効果です。');
       const incomplete=rows.some(r=>MOE_WIKI_PLAYER_EFFECTS.incomplete(r));
       if (incomplete) stats.incomplete++;
-      if (incomplete && (s.completeOnly || s.dps)) return reject('計算未対応の効果を含んでいます。');
+      if (incomplete && (s.completeOnly || s.dps) && rows.some(r=>MOE_WIKI_PLAYER_EFFECTS.blocksCombat(r) &&
+          !(+r.clientBuffDefinitionId===6660 && r.flatSpeed && !s.dps &&
+            r.catalogNumeric.pending?.every(p=>p.id==='6660:1')))) return reject('計算未対応の効果を含んでいます。');
       if (s.sustained) {
+        if (rows.some(r=>r.catalogInputs?.receivedEffect && (s.renew==='refresh' ||
+            s.renew==='saved' && indexes && r.sustainMode && r.sustainMode!=='once')))
+          return reject('条件付きの支援は開始時のみ対応しています。');
         for (const [i,r] of rows.entries()) {
           if (s.renew!=='saved' || !indexes) {
             r.sustainMode=s.renew==='refresh'?'refresh':'once';
@@ -276,7 +374,8 @@
       const bonuses=rows.map(buffHint);
       if (!fixed && !bonuses.some(b=>Object.keys(b.effects).length) && !rows.some(r=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(r))) return reject('比較できる効果がありません。');
       const own = kind==='pets' ? MOE_PET_PARTY.usage({composite:rows}).own : 0;
-      units.push({key,alias,name,kind,rows,indexes,fixed,timed,family:familyId,own,bonuses,incomplete,
+      const {requires,note}=kind==='tech'?activation(rows[0],s):{};
+      units.push({key,alias,name,kind,rows,indexes,fixed,timed,family:familyId,own,bonuses,incomplete,requires,note,
         identity:familyId?'pet:'+familyId:buffId(rows[0]) || ''});
     }
     const saved=normalizeCompositeRows(st.composite);
@@ -321,7 +420,8 @@
       if (effect.catalogNumericError || effect.catalogNumericDeferred) {skip('効果量未確定');continue;}
       const row={...reviewedBuffCatalogDefaultRow(),...effect,enabled:true,
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
-      if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player') row.slot=false;
+      if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
+          !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
       add('rule:'+rule.id,[row],isFood(rule)?'food':'tech',null,false);
     }
     for (const pet of MOE_PET_BUFF_CATALOG.catalogs) {
@@ -339,5 +439,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({initialize,inventory,slots,equipmentPool,externalPool,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

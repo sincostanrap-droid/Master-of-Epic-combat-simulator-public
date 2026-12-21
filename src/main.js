@@ -6547,6 +6547,7 @@ function resolveEquipmentBuffRow(row) {
   applySkillBuffCompatibilityToEquipment(resolved, buff);
   applyDamageBuffCompatibilityToEquipment(resolved, buff);
   Object.assign(resolved, equipmentBuffRecoveryValues(resolved), equipmentBuffDamageCompatibilityValues(resolved));
+  globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.completeEquipment?.(resolved);
   return restoreEquipmentBuffCompatibilityGroups(resolved);
 }
 
@@ -6966,20 +6967,23 @@ function equipmentBuffCompositeTags(r) {
   return Array.from(new Set(tags.filter(Boolean))).join(",");
 }
 
+function buffSignedValue(value) {
+  return (Number(value)>0?"+":"")+fmt(Number(value),1);
+}
 function equipmentBuffEffectText(r) {
   r = resolveEquipmentBuffRow(r);
   const parts = [];
-  if (+r.equipBuffAttackPct) parts.push(`攻撃力+${fmt(+r.equipBuffAttackPct,1)}%`);
-  if (+r.equipBuffMagicPct) parts.push(`魔力+${fmt(+r.equipBuffMagicPct,1)}%`);
-  if (+r.equipBuffSpeedPct) parts.push(`速度+${fmt(+r.equipBuffSpeedPct,1)}%`);
-  if (+r.equipBuffFlatAttack) parts.push(`攻撃力+${fmt(+r.equipBuffFlatAttack,1)}`);
-  if (+r.equipBuffFlatMagic) parts.push(`魔力+${fmt(+r.equipBuffFlatMagic,1)}`);
-  if (+r.equipBuffFlatSpeed) parts.push(`速度+${fmt(+r.equipBuffFlatSpeed,1)}`);
+  if (+r.equipBuffAttackPct) parts.push(`攻撃力${buffSignedValue(r.equipBuffAttackPct)}%`);
+  if (+r.equipBuffMagicPct) parts.push(`魔力${buffSignedValue(r.equipBuffMagicPct)}%`);
+  if (+r.equipBuffSpeedPct) parts.push(`速度${buffSignedValue(r.equipBuffSpeedPct)}%`);
+  if (+r.equipBuffFlatAttack) parts.push(`攻撃力${buffSignedValue(r.equipBuffFlatAttack)}`);
+  if (+r.equipBuffFlatMagic) parts.push(`魔力${buffSignedValue(r.equipBuffFlatMagic)}`);
+  if (+r.equipBuffFlatSpeed) parts.push(`速度${buffSignedValue(r.equipBuffFlatSpeed)}`);
   if (+r.equipBuffConvMagicRate) parts.push(`魔力→攻撃力 ${fmt(+r.equipBuffConvMagicRate,1)}%`);
   if (+r.equipBuffConvMagicSpeedRate) parts.push(`魔力→移動速度 ${fmt(+r.equipBuffConvMagicSpeedRate,1)}%`);
   if (+r.equipBuffConvSpeedRate) parts.push(`速度→攻撃力 ${fmt(+r.equipBuffConvSpeedRate,1)}%`);
-  if (+r.equipBuffDmgPct) parts.push(`与ダメ+${fmt(+r.equipBuffDmgPct,1)}%`);
-  if (+r.equipBuffSpecial && +r.equipBuffSpecial !== 1) parts.push(`${r.equipBuffSpecialTarget ? targetRaceLabel(r.equipBuffSpecialTarget) : ""}特攻×${fmt(+r.equipBuffSpecial,1)}`);
+  if (+r.equipBuffDmgPct) parts.push(`与ダメ${buffSignedValue(r.equipBuffDmgPct)}%`);
+  if (+r.equipBuffSpecial && +r.equipBuffSpecial !== 1) parts.push(`${r.equipBuffSpecialTarget ? targetRaceLabel(r.equipBuffSpecialTarget) : ""}特攻×${fmt(+r.equipBuffSpecial,2)}`);
   const recovery = equipmentBuffRecoveryValues(r);
   const addRecovery = (label, value, unit) => {
     const n = Number(value);
@@ -7165,20 +7169,20 @@ function compositeHasEffect(r) {
 function compositeEffectText(r) {
   r = buffDisplayValues(r);
   const parts = [];
-  if (+r.attackPct) parts.push(`攻撃力+${r.attackPct}%`);
-  if (+r.magicPct) parts.push(`魔力+${r.magicPct}%`);
-  if (+r.speedPct) parts.push(`速度+${r.speedPct}%`);
-  if (+r.flatAttack) parts.push(`攻撃力+${r.flatAttack}`);
-  if (+r.flatMagic) parts.push(`魔力+${r.flatMagic}`);
-  if (+r.flatSpeed) parts.push(`速度+${r.flatSpeed}`);
+  if (+r.attackPct) parts.push(`攻撃力${buffSignedValue(r.attackPct)}%`);
+  if (+r.magicPct) parts.push(`魔力${buffSignedValue(r.magicPct)}%`);
+  if (+r.speedPct) parts.push(`速度${buffSignedValue(r.speedPct)}%`);
+  if (+r.flatAttack) parts.push(`攻撃力${buffSignedValue(r.flatAttack)}`);
+  if (+r.flatMagic) parts.push(`魔力${buffSignedValue(r.flatMagic)}`);
+  if (+r.flatSpeed) parts.push(`速度${buffSignedValue(r.flatSpeed)}`);
   if (+r.convMagicRate) parts.push(`魔力→攻撃力 ${r.convMagicRate}%`);
   if (+r.convMagicSpeedRate) parts.push(`魔力→移動速度 ${r.convMagicSpeedRate}%`);
   if (+r.convSpeedRate) parts.push(`速度→攻撃力 ${r.convSpeedRate}%`);
   if (+r.convDrunkRate) parts.push(`酩酊度→攻撃力 ${r.convDrunkRate}%`);
-  if (+r.dmgPct) parts.push(`与ダメ+${r.dmgPct}%`);
+  if (+r.dmgPct) parts.push(`与ダメ${buffSignedValue(r.dmgPct)}%`);
   if (+r.special && +r.special !== 1) {
     const target = r.specialTarget ? `${targetRaceLabel(r.specialTarget)} ` : "";
-    parts.push(`${target}特攻×${r.special}`);
+    parts.push(`${target}特攻×${fmt(+r.special,2)}`);
   }
   if (hasForcedEvasionValue(r.forcedEvasion)) parts.push(`回避${Number(r.forcedEvasion)}固定`);
   const extra = extraStatsEffectText(r, "buff");
@@ -7199,8 +7203,12 @@ function compositeEffectText(r) {
  *
  * ただし展開行はslot:falseにして、バフ枠は元の装備以外Buff 1行だけで数える。
  */
-function expandCompositeState(st, rows=normalizeCompositeRows(st?.composite)) {
-  const out = clone(st || {});
+function expandCompositeState(st, rows=normalizeCompositeRows(st?.composite), readOnly=false) {
+  // A catalog evaluation owns the outer arrays. Rows are never modified.
+  const out = readOnly ? {...st} : clone(st || {});
+  if (readOnly) for (const key of ['pct','conv','dmg','special','post']) {
+    if (Array.isArray(out[key])) out[key]=out[key].slice();
+  }
   out.pct = Array.isArray(out.pct) ? out.pct : [];
   out.flat = normalizeFlatRows(out);
   out.conv = Array.isArray(out.conv) ? out.conv : [];
@@ -7256,7 +7264,22 @@ function splitTags(value) {
 /* 競合グループ名。複数書かれている場合、v1では先頭グループを重複判定に使う。 */
 function activeBuffGroupTags(row) {
   // Keep legacy saved tags intact; racial effects now coexist and use a maximum.
-  return splitTags(row.tags).filter(tag => tag.toLowerCase() !== "special:latest");
+  const tags=splitTags(row.tags).filter(tag => tag.toLowerCase() !== "special:latest");
+  // Derived conflicts never rewrite a saved tag. A dance uses its received
+  // effect's group. Restrict the projection to reviewed, lasting effects.
+  const source=globalThis.MOE_WIKI_PLAYER_EFFECTS?.byId?.get(row.catalogRuleId);
+  const id=Number(row.clientBuffDefinitionId || source?.internalId);
+  const group=source?.definition?.group;
+  const add=tag=>{if (!tags.includes(tag)) tags.push(tag);};
+  const shared=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.sharedGroup?.(id,group);
+  if (shared) add('client-group:'+shared);
+  if (group===131 || id===2429) add('battle:attack-enhancement');
+  if (group===78 || shared===78 || [3369,4882,5889].includes(id)) add('form:shared-78');
+  if (group===395 || id===1490) add('stance:gun-395');
+  if (group===132 || [132,133,416,2852,2915,5253].includes(id)) add('blade:shared-132');
+  if ([504,1104,6210,10518].includes(id)) add('attack-delay:wild-roar');
+  if ([1103,1398,1399,9000,9276,9604,12336].includes(id)) add('critical:B2');
+  return tags;
 }
 function buffGroupName(row) {
   const auto = String(row.autoStackGroup || "");
@@ -7304,6 +7327,9 @@ function buffGroupResolveScore(row, order=0, type="composite") {
   // Derive the priority from definition IDs, including older saved pet rows;
   // do not rewrite their stored values or infer IDs from manually typed names.
   const festivalId=String(row?.clientBuffDefinitionId||"");
+  // These casts release their required equipment penalty. The cast has
+  // strength 1, its equipped prerequisite 0.
+  if (["9474","11263","13097"].includes(festivalId)) return 2000000001;
   if(festivalId==="13726")return 2000000000;
   if(festivalId==="6576")return 1000000000;
   const rule = String(row?.stackRule || "").toLowerCase();
@@ -7370,11 +7396,11 @@ function simpleBuffEffectText(type, row) {
   return compositeEffectText(row);
 }
 
-function collectActiveBuffConflictCandidates(st) {
+function collectActiveBuffConflictCandidates(st, normalized=null) {
   const candidates = [];
   let order = 0;
 
-  normalizeCompositeRows(st.composite || []).forEach((row, idx) => {
+  (normalized || normalizeCompositeRows(st.composite || [])).forEach((row, idx) => {
     // __MOE_EXCLUDED_BUFF_CONFLICT_CANDIDATE_FIX_V1__
     if (!(row.enabled && !row.excluded && compositeHasEffect(row))) return;
     const group = buffGroupName(row);
@@ -7382,7 +7408,7 @@ function collectActiveBuffConflictCandidates(st) {
     candidates.push({
       type:"composite", idx, row, group,
       name: row.name || "装備以外Buff",
-      detail: compositeEffectText(row),
+      detail: normalized ? '' : compositeEffectText(row),
       _groupOrder: order++,
       _groupScore: buffGroupResolveScore(row, order, "composite")
     });
@@ -7417,8 +7443,9 @@ function collectActiveBuffConflictCandidates(st) {
   return candidates;
 }
 
-function resolveAllBuffRowsForGroups(st) {
-  const out = clone(st || {});
+function resolveAllBuffRowsForGroups(st, catalog=null) {
+  const out = catalog ? {...st} : clone(st || {});
+  const normalized = catalog ? (out.composite || []).map(catalog.normalize) : null;
   // Retired manual rows stay in saved state. Automatic mastery slot rows are
   // derived from skills and must survive resolution alongside their effects.
   out.other = (out.other || []).filter(row => row.source === "skillSimMastery");
@@ -7426,7 +7453,7 @@ function resolveAllBuffRowsForGroups(st) {
 
   // Resolve all declared groups. Pick higher-priority Buffs first so a Buff
   // rejected in one group cannot suppress another Buff in a different group.
-  const candidates = collectActiveBuffConflictCandidates(out);
+  const candidates = collectActiveBuffConflictCandidates(out,normalized);
   const groupKeys = candidate => Array.from(new Set([
     candidate.group, ...activeBuffGroupTags(candidate.row)
   ].filter(Boolean).map(group => group.toLowerCase())));
@@ -7441,7 +7468,7 @@ function resolveAllBuffRowsForGroups(st) {
         groups.forEach(group => accepted.set(group, candidate));
       }
     });
-  candidates.forEach(candidate => {
+  if (!catalog) candidates.forEach(candidate => {
     groupKeys(candidate).forEach(key => {
       const winner = accepted.get(key);
       // A wholly suppressed Buff does not occupy its other groups.
@@ -7456,7 +7483,7 @@ function resolveAllBuffRowsForGroups(st) {
     });
   });
 
-  out.composite = normalizeCompositeRows(out.composite || []).map((row, idx) =>
+  out.composite = (normalized || normalizeCompositeRows(out.composite || [])).map((row, idx) =>
     suppressed.has(`composite:${idx}`) ? {...row, enabled:false, _suppressedByGroup:true} : row
   );
   out.post = (out.post || []).map((row, idx) =>
@@ -7474,8 +7501,8 @@ function resolveAllBuffRowsForGroups(st) {
 
 
 /* 競合グループ適用: 同一グループの複数Buffは代表1つだけ計算に反映する。 */
-function applyBuffGroupRules(st) {
-  return resolveAllBuffRowsForGroups(st).state;
+function applyBuffGroupRules(st, catalog=null) {
+  return resolveAllBuffRowsForGroups(st,catalog).state;
 }
 
 /* __MOE_BUFF_HEADER_STATS_V1__
@@ -7888,8 +7915,8 @@ function ensureTargetPresetSelector() {
   });
 }
 
-function activeForcedEvasionFromState(st) {
-  const values = normalizeCompositeRows(st?.composite)
+function activeForcedEvasionFromState(st, rows=normalizeCompositeRows(st?.composite)) {
+  const values = rows
     .filter(r => r.enabled && !r.excluded)
     .map(r => r.forcedEvasion)
     .filter(hasForcedEvasionValue)
@@ -10749,9 +10776,15 @@ function optimizerPrepareAttackDps(settings, raw) {
   if (settings.attackDps.criticalCancel) settings.requireCritRate100 = true;
 }
 
+// A cast-time lifetime is not the number of hits. In particular the
+// 240 s on Argonaut is its charge window, not 240 s of doubled damage.
+function optimizerOneHitBuff(row) {
+  const id=Number(row.clientBuffDefinitionId || String(row.catalogRuleId||'').replace(/^wiki-player-/,''));
+  return !!row.catalogInputs?.singleStrike || [10061,12567,11268,11025,13084,14390].includes(id);
+}
 function optimizerAttachAttackDps(metrics, settings, capture) {
   const cfg = optimizerAttackDpsConfig(settings.attackDps);
-  const delayAuto = collectAttackDpsDelaySourcesPrepared(capture.normalizedEquipment, capture.resolvedBuffState);
+  const delayAuto = collectAttackDpsDelaySourcesPrepared(capture.normalizedEquipment, capture.resolvedBuffState, capture.catalogRows);
   // Required secondary skills do not make a weapon use two attack skills.
   delayAuto.masteryDelaySources = delayAuto.masteryDelaySources.filter(source =>
     source.skill === "全武器" || source.skill === metrics.equippedWeaponSkill);
@@ -10760,6 +10793,8 @@ function optimizerAttachAttackDps(metrics, settings, capture) {
     currentFollowups:metrics.attackFollowups,
     currentWeaponDelay:Math.max(0, metrics.effectiveWeapon.attackInterval), delayAuto});
   const reasons=[];
+  if ((capture.resolvedBuffState?.composite||[]).some(row=>row.enabled && !row.excluded && optimizerOneHitBuff(row)))
+    reasons.push("次の一撃に限る効果を連続DPSには使用できません");
   if (!r.supported) reasons.push("武器の種類・モーション・武器ディレイを確認してください");
   if (!Number.isFinite(metrics.finalDamage) || metrics.damagePrediction?.supported === false
       || metrics.unsupportedBuffs?.length) reasons.push("効果量を計算できない攻撃・Buffがあります");
@@ -10971,6 +11006,15 @@ function optimizerTargetOverViolations(m, settings) {
 
 // Sources are collected after ordinary Buff conflicts are resolved. Since10/27,
 // eligible main-attack shortening uses the largest reduction, including unarmed.
+// Reviewed skill-specific reductions. Only weapon skills with a
+// matching normal attack. Entries are [skill, reduction %, disabled in WarAge].
+const reviewedWeaponReuse=new Map([
+  [3038,['銃器',5,false]],[3477,['弓',5,false]],[3756,['弓',5,false]],
+  [7731,['弓',10,true]],[8202,['銃器',10,true]],[8631,['銃器',12,false]],
+  [8693,['刀剣',15,true]],[9597,['弓',12,true]],[9603,['投げ',12,true]],
+  [9605,['刀剣',15,true]],[10387,['刀剣',15,true]],[11408,['刀剣',15,true]],
+  [11461,['弓',15,true]],[11837,['刀剣',15,true]],[12334,['銃器',10,true]]
+]);
 function attackDelayBSourcesFromResolvedState(st) {
   const sources = window.MOE_EQUIPMENT_BUFF_NUMERICS?.mainAttackSources(st.composite || []) || [];
   const skills = ["素手", "刀剣", "こんぼう", "槍", "弓", "銃器", "投げ"];
@@ -10990,6 +11034,8 @@ function attackDelayBSourcesFromResolvedState(st) {
         if (match) add(-Number(effect.value), match[1]);
       }
     }
+    const reuse=reviewedWeaponReuse.get(+row.clientBuffDefinitionId);
+    if (reuse && !(reuse[2] && +(row.catalogInputs?.world ?? st.world)===1)) add(reuse[1],reuse[0]);
     // Existing reviewed Berserk uses the legacy percentage field. Do not turn
     // arbitrary percentage fields into B effects.
     if (["バーサーク", "バーサーク オール"].includes(String(row.name || "").trim())) {
@@ -11232,17 +11278,19 @@ function optimizerComputeMetrics(st, inputs, settings=null) {
   return metrics;
 }
 
-function computeSustainedAttack(st,inputs,raw,settings=null,initial=null){
+function computeSustainedAttack(st,inputs,raw,settings=null,initial=null,prepared=null){
   const cfg=normalizeAttackDpsState(raw),rows=st.composite.filter(r=>r.enabled&&!r.excluded);
   const single=settings||{objective:'attackDps',attackDps:cfg,requireMotionLimit:false};
   const startState={...st,composite:rows};
-  const resolved=resolveAllBuffRowsForGroups(expandEquipmentBuffState(expandSkillSimMasteryBuffState(startState)));
+  const resolved=prepared?.resolved ? {state:prepared.resolved}
+    : resolveAllBuffRowsForGroups(expandEquipmentBuffState(expandSkillSimMasteryBuffState(startState)));
   const blocked=resolved.state.composite.slice(0,rows.length).filter(r=>r._suppressedByGroup);
   if(blocked.length)return {supported:false,reasons:['競合しているBuffを外してください：'+blocked.map(r=>r.name).join(' / ')+'（更新による相互上書きは未対応）'],totalDamage:null,averageDps:null};
   const buffs=rows.map(r=>({...r,durationSeconds:buffDurationSeconds(r)}));
   return MOESustainedAttack.simulate({seconds:cfg.sustainMinutes*60,buffs,concentration:st.skillSim?.skills?.['集中力'],evaluate:active=>{
-    const current=active.length===rows.length&&initial?initial:optimizerComputeMetrics({...st,
-      composite:active.map(i=>rows[i])},inputs,single);
+    const current=active.length===rows.length&&initial?initial:prepared?.segment
+      ? prepared.segment(active.map(i=>rows[i]))
+      : optimizerComputeMetrics({...st,composite:active.map(i=>rows[i])},inputs,single);
     const d=current.attackDps;
     const reasons=[...(d?.optimizationReasons||[])];
     if(optimizerMotionLimitMissing(current,single)>0)

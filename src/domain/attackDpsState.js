@@ -119,7 +119,7 @@ function collectAttackDpsDelaySources(st=state) {
 
 // Both entry points use the same official delay-source collection. The prepared
 // path only skips normalization/Buff resolution already done by computeMetrics.
-function collectAttackDpsDelaySourcesPrepared(normalizedEquipment, resolvedBuffState) {
+function collectAttackDpsDelaySourcesPrepared(normalizedEquipment, resolvedBuffState, catalogRows=null) {
   const bucket = {equipmentTotal:0, buffTotal:0, total:0, sources:[], pctSources:[]};
   bucket.masteryDelaySources = attackDelayBSourcesFromResolvedState(resolvedBuffState);
   normalizedEquipment
@@ -130,7 +130,7 @@ function collectAttackDpsDelaySourcesPrepared(normalizedEquipment, resolvedBuffS
       attackDpsAddDelayPctSource(bucket, "装備", label, r.extraAttackDelayPct, "攻撃ディレイ%はDPS枠には未反映");
     });
 
-  normalizeCompositeRows(resolvedBuffState.composite)
+  (catalogRows || normalizeCompositeRows(resolvedBuffState.composite))
     .filter(r => r.enabled && !r.excluded && compositeHasEffect(r))
     .forEach(r => {
       const isEquipBuff = /^装備由来[:：]/.test(r.note || "") || /装備Buff$/.test(r.name || "");
