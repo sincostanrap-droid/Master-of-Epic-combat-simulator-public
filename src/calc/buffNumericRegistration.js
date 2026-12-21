@@ -138,12 +138,54 @@
       for(const [key,name,label,value]of options)if((basic.has(key)||relevant.has(key))&&!rule.catalogOptions.some(o=>o.key===name))rule.catalogOptions.push({key:name,label,type:'number',defaultValue:value,min:0,step:key==='Seed'||key==='World'?1:'any',...(key==='World'?{max:1}:key==='Seed'?{max:4294967295}:{})});
       if(relevant.has('Amplification')&&!rule.catalogOptions.some(o=>o.key==='targetAmplificationAllowed'))rule.catalogOptions.push({key:'targetAmplificationAllowed',label:'スキル・魔力補正',type:'select',defaultValue:'yes',values:[{value:'yes',label:'補正あり'},{value:'no',label:'補正なし（基礎量）'}]});
      }}
-  async function prepare(rule){const entry=entries.get(rule?.wikiPlayerKey);if(!entry)return false;if(failed.has(entry.page))throw failed.get(entry.page);if(pages.has(entry.page)){configure(rule,pages.get(entry.page));return true;}if(pending.has(entry.page))return pending.get(entry.page);
-   const job=queue.then(async()=>{const response=await fetch('src/data/generated/combatNumericPages/'+String(entry.page).padStart(3,'0')+'.json?v='+encodeURIComponent(index.numericRevision||index.date)+'-numerics');if(!response.ok)throw Error('計算データを読み込めませんでした');const page=await response.json();pages.set(entry.page,page);configure(rule,page);while(pages.size>2)pages.delete(pages.keys().next().value);return true;});
-   queue=job.catch(()=>{});pending.set(entry.page,job);try{return await job;}catch(error){failed.set(entry.page,error);throw error;}finally{pending.delete(entry.page);}
+  async function requestPage(number){
+   const response=await fetch('src/data/generated/combatNumericPages/'+String(number).padStart(3,'0')+'.json?v='+encodeURIComponent(index.numericRevision||index.date)+'-numerics');
+   if(!response.ok)throw Error('計算データを読み込めませんでした');
+   return response;
+  }
+  async function prepare(rule,read=requestPage){
+   const entry=entries.get(rule?.wikiPlayerKey);
+   if(!entry)return false;
+   if(failed.has(entry.page))throw failed.get(entry.page);
+   if(pages.has(entry.page)){configure(rule,pages.get(entry.page));return true;}
+   if(pending.has(entry.page))return pending.get(entry.page);
+   const job=queue.then(async()=>{
+    const response=await read(entry.page);
+    const page=await response.json();
+    pages.set(entry.page,page);
+    configure(rule,page);
+    while(pages.size>2)pages.delete(pages.keys().next().value);
+    return true;
+   });
+   queue=job.catch(()=>{});
+   pending.set(entry.page,job);
+   try{return await job;}
+   catch(error){if(read===requestPage)failed.set(entry.page,error);throw error;}
+   finally{pending.delete(entry.page);}
+  }
+  // The optimizer visits rules in page order. Overlap just the downloads,
+  // keeping JSON decoding, registration and the two parsed pages serial.
+  function prepareSequence(rules){
+   const order=[...new Set(rules.map(r=>entries.get(r.wikiPlayerKey)?.page).filter(Number.isInteger))];
+   const buffer=new Map();
+   async function read(number){
+    const start=order.indexOf(number);
+    if(start<0)return requestPage(number);
+    for(const id of buffer.keys())if(id<number)buffer.delete(id);
+    for(const id of order.slice(start,start+6)){
+     if(buffer.has(id))continue;
+     // A later request can fail before the current page has been read.
+     buffer.set(id,requestPage(id).then(response=>({response}),error=>({error})));
+    }
+    const result=await buffer.get(number);
+    buffer.delete(number);
+    if('error' in result)throw result.error;
+    return result.response;
+   }
+   return rule=>prepare(rule,read);
   }
   for(const rule of catalog){if(!entries.has(rule.wikiPlayerKey))continue;const original=rule.evaluate;rule.evaluate=function(input={}){const old=original.call(this,input),bundle=get(rule);if(!bundle)return {...old,catalogNumericDeferred:true};try{const value=connect(bundle,numeric,input,old,pages.get(entries.get(rule.wikiPlayerKey).page).skillNames);rule.numericRegistrationAvailable=value.catalogNumeric.values.length>0;return value;}catch(error){return {...old,catalogNumericError:'追加の計算条件を戦闘試行αで指定してください。'};}};}
-  root.MOE_BUFF_NUMERIC_REGISTRATION={prepare,ready:rule=>{const entry=entries.get(rule?.wikiPlayerKey);if(!entry)return true;const page=pages.get(entry.page);if(page&&get(rule))configure(rule,page);return !!get(rule);}};
+  root.MOE_BUFF_NUMERIC_REGISTRATION={prepare:rule=>prepare(rule),prepareSequence,ready:rule=>{const entry=entries.get(rule?.wikiPlayerKey);if(!entry)return true;const page=pages.get(entry.page);if(page&&get(rule))configure(rule,page);return !!get(rule);}};
  }
  const api={connect,install};if(common)module.exports=api;else{root.MOE_BUFF_NUMERIC_REGISTRATION_CORE=api;install();}
 })(globalThis);

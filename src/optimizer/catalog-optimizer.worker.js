@@ -21,7 +21,7 @@ function loadRuntime(scripts) {
   importScripts(...new Set(modules));
   importScripts(...CATALOG_SCRIPT_URLS.map(path=>new URL(path,appRoot).href));
   importScripts(...['core','catalogCandidates','catalogProposals','catalogSearch']
-    .map(name=>'./'+name+'.js?v=20261221-beam9'));
+    .map(name=>'./'+name+'.js?v=20261222-pages1'));
   MOECatalogCandidates.initialize();
   initialized = true;
 }

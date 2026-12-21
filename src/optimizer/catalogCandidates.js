@@ -406,15 +406,16 @@
       if (inputs) candidates.push({rule,inputs});
       else skip(s.tech==='own'?'攻撃技・即時・対象外・必要条件不足':'攻撃技・即時・自身への効果の対象外');
     }
-    // The registration adapter retains two numeric pages. Reading in page
-    // order avoids loading the same file for each individual skill.
+    // Only prefetch pages needed after applying the user's filters.
+    // Evaluate in page order even if the responses arrive out of order.
     const page = r=> numericPages.get(r.wikiPlayerKey) ?? -1;
     candidates.sort((a,b)=>page(a.rule)-page(b.rule));
     const numeric=MOE_BUFF_NUMERIC_REGISTRATION;
+    const prepare=numeric.prepareSequence?.(candidates.map(c=>c.rule)) || numeric.prepare;
     let count=0;
     for (const {rule,inputs} of candidates) {
       if (!(++count%40)) progress('Buffの効果量と時間を計算中',count,candidates.length);
-      if (!numeric.ready(rule)) await numeric.prepare(rule);
+      if (!numeric.ready(rule)) await prepare(rule);
       if (!numeric.ready(rule)) throw Error('Buff計算データがありません。'+rule.name);
       const effect=rule.evaluate(inputs);
       if (effect.catalogNumericError || effect.catalogNumericDeferred) {skip('効果量未確定');continue;}
