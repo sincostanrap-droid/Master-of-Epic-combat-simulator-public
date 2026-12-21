@@ -182,7 +182,7 @@ function catalogEquipmentSlots(item) {
   return [item.slot || idbMapSlot(`${item.equip || ""} ${item.name || ""}`) || "防具: 頭"];
 }
 
-function catalogEquipmentToRow(item, quality=null, enhancement=item.catalogEnhancement || 0, destination=item.slot) {
+function catalogEquipmentToRow(item, quality=null, enhancement=item.catalogEnhancement || 0, destination=item.slot, findBuff=catalogFindBuffById) {
   if (quality !== null) item = catalogItemWithQuality(item, quality, enhancement);
   const slots = catalogEquipmentSlots(item);
   const slot = slots.includes(destination) ? destination : slots[0];
@@ -231,7 +231,7 @@ function catalogEquipmentToRow(item, quality=null, enhancement=item.catalogEnhan
   }
 
   const procApi=globalThis.MOE_ATTACK_FOLLOWUPS;
-  const buffCandidates=[item.equipBuff,...(item.buffRefs||[]).map(catalogFindBuffById)].filter(Boolean);
+  const buffCandidates=[item.equipBuff,...(item.buffRefs||[]).map(findBuff)].filter(Boolean);
   const buff=buffCandidates.find(b=>!procApi?.isProcOnly({equipBuffCatalogId:b.catalogId||b.id,equipBuffTechnicId:b.officialTechnicId}));
   if (buff?.name) {
     idbSetEquipmentBuff(row, buff.name, buff.info || buff.note || "");

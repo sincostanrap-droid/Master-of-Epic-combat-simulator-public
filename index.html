@@ -66,6 +66,7 @@ MoE固有の主な仮定:
   <!-- __MOE_SKILL_UI_FINAL_COMPOUND_SHIP_CLEANUP_V6__: skill knowledge panel hidden; compound ship button lives in toolbar -->
 <link rel="stylesheet" href="./styles/catalogWorkspace.css?v=20261007-weapon-destination">
 <link rel="stylesheet" href="./styles/settingsCompact.css?v=20261009-rotation-target">
+<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261221-alpha">
 </head>
 <body>
 <h1>Master of Epic 戦闘シミュレーター</h1>
@@ -1665,6 +1666,130 @@ MoE固有の主な仮定:
   <textarea id="configBox" placeholder="JSONまたはTSVをここに貼り付けて読み込み可能"></textarea>
 </section>
 
+<section id="catalogOptimizer" data-tab-target="catalogOptimizer" aria-label="全カタログ最適化">
+  <template id="coTemplate">
+    <header class="coHeader">
+      <div><h2>全カタログ最適化 <span>α</span></h2><p id="coInventory">カタログを準備しています…</p></div>
+      <div id="coProfile"></div>
+    </header>
+    <div class="coLayout">
+      <form id="coForm" class="coPanel">
+        <fieldset id="coFields">
+          <section class="coContext">
+            <label>比較するキャラクター<select id="coSource"><option value="current">現在の構成</option><option value="sample">弓の設定例を試す</option><option value="import">構成JSON・TSVを試す</option></select></label>
+            <div id="coImport" hidden>
+              <p class="coNote">「保存・読込」で出力した構成全体を、このタブだけで比較します。登録や上書きは行いません。</p>
+              <input id="coFile" type="file" accept=".json,.tsv,.txt" aria-label="構成ファイルを選択">
+              <details><summary>JSON・TSVを貼り付ける</summary>
+                <textarea id="coPaste" rows="4" aria-label="構成データ" autocomplete="off" spellcheck="false" placeholder="構成全体を貼り付け"></textarea>
+                <button type="button" id="coRead">比較元にする</button>
+              </details>
+              <p class="coNote" id="coImportStatus" role="status"></p>
+            </div>
+            <p class="coNote" id="coSourceNote"></p>
+          </section>
+          <fieldset id="coOptions">
+          <section>
+            <h3>何を優先するか</h3>
+            <label class="coMainGoal">第1目標<select id="coPrimary"></select></label>
+            <div class="coPair">
+              <label>同点時の第2目標<select id="coSecondary"></select></label>
+              <label>同点時の第3目標<select id="coThird"></select></label>
+            </div>
+            <div id="coDps" hidden>
+              <label>アタックの種類<select id="coCritical"><option value="normal">通常アタック</option><option value="crit">クリティカル連打</option></select></label>
+              <label>モーションの武器区分<select id="coMotionCategory"><option value="">アタックDPS α の設定を使用</option><option value="auto">弓・銃器を自動判定</option></select></label>
+              <label class="coCheck"><input id="coMotion" type="checkbox">モーション上限への到達を必須にする</label>
+              <p class="coNote">近接武器は区分を選択し、同じスキルの武器に一律適用します。変身・ST補正は「アタックDPS α」の設定を使用。クリティカル連打は上昇量100%以上が必須です。</p>
+              <div id="coSustain" hidden>
+                <div class="coPair">
+                  <label>戦闘時間（分）<input id="coMinutes" type="number" min="0.1" max="60" step="0.1" value="3" required></label>
+                  <label>Buffの更新<select id="coRenew"><option value="once">開始時のみ</option><option value="refresh">かけ直す</option><option value="saved">登録値を使用</option></select></label>
+                </div>
+                <label id="coDowntimeLabel" hidden>1回の更新で攻撃を止める秒数<input id="coDowntime" type="number" min="0" max="3600" step="any" placeholder="秒数を指定" required></label>
+                <p class="coNote">更新は直列。登録値を使う場合、新規Buffは開始時のみです。通常の数値条件は開始時に判定します。</p>
+              </div>
+            </div>
+          </section>
+          <section>
+            <div class="coRow"><h3>必須条件</h3><button type="button" id="coAdd" class="coLink">＋ 条件を追加</button></div>
+            <div class="coPair">
+              <label>Buff枠の上限<input id="coSlots" type="number" min="0" max="24" step="1" value="24" required></label>
+              <label>自分のペット上限<input id="coPetsMax" type="number" min="0" max="3" step="1" value="3" required></label>
+            </div>
+            <div id="coConditions"></div>
+            <div class="coShortcuts">
+              <button type="button" data-quick="hp">HP 400以上</button>
+              <button type="button" data-quick="hit">命中 160以上</button>
+              <button type="button" data-quick="delay">ディレイ −60</button>
+              <button type="button" data-quick="crit">クリ率 ＋100%</button>
+              <button type="button" data-quick="shortening">スキル・アタック短縮 20%</button>
+            </div>
+          </section>
+          <section>
+            <h3>探索対象</h3>
+            <div class="coPair">
+              <label>装備<select id="coEquipment"><option value="all">全装備 ＋ 登録分</option><option value="registered">登録済みのみ</option><option value="current">現在の装備を固定</option></select></label>
+              <label>武器種<select id="coWeapon"><option value="">指定なし</option></select></label>
+            </div>
+            <label class="coCheck"><input id="coRequire" type="checkbox" checked>装備の必要スキルをすべて満たす</label>
+            <div class="coPair">
+              <label>食べ物<select id="coFood"><option value="all">全候補 ＋ 登録分</option></select></label>
+              <label>ペット支援<select id="coPets"><option value="all">全候補 ＋ 登録分</option></select></label>
+              <label>技・魔法など<select id="coTech"><option value="all">全候補（理論値）</option><option value="own">必要スキル達成分</option></select></label>
+              <label>最低効果時間（秒）<input id="coDuration" type="number" min="0" step="any" value="0" required></label>
+            </div>
+            <p id="coAssumptions" class="coNote"></p>
+            <details>
+              <summary>品質・付与者・除外の設定</summary>
+              <div class="coPair">
+                <label>新規装備の品質<select id="coQuality"><option value="raw">通常</option><option value="HG_MG">HG / MG を仮定</option></select></label>
+                <label>ミスリル強化<select id="coEnhancement"></select></label>
+                <label>装備の性別条件<select id="coGender"><option value="">男女の混在を禁止</option><option value="男">男性</option><option value="女">女性</option></select></label>
+                <label>新規ペットのLv<input id="coLevel" type="number" min="1" max="150" step="1" value="150" required></label>
+                <label>付与スキル値<input id="coSkill" type="number" min="0" max="100" step="0.1" value="100" required></label>
+                <label>付与時の魔力<input id="coMagic" type="number" min="0" max="500" step="any" value="100" required></label>
+              </div>
+              <label class="coCheck"><input id="coComplete" type="checkbox" checked>計算未対応の効果がある外部Buffを除外</label>
+              <p class="coNote">登録済みBuffは登録時の値を使用。秒数の下限が0なら時間不明も含めます。DPSでは計算未対応のBuffを常に除きます。</p>
+              <p class="coNote">装備・Buff登録の固定と除外を引き継ぎます。全装備の検索では装備カタログの固定・除外も反映します。</p>
+            </details>
+            <details id="coPicker">
+              <summary>名前で装備・Buffを固定／除外</summary>
+              <label>名前の一部を入力<input id="coFind" type="search" autocomplete="off" placeholder="例　鴉天狗、カンフー"></label>
+              <div id="coMatches"></div>
+            </details>
+            <div id="coExclusions"></div>
+          </section>
+          </fieldset>
+        </fieldset>
+        <div class="coActions">
+          <label>探索時間<select id="coBudget"><option value="3">3秒</option><option value="10" selected>10秒</option><option value="30">30秒</option><option value="60">60秒</option></select></label>
+          <button id="coRun" type="submit">構成を探す</button>
+          <button id="coStop" type="button" hidden>停止する</button>
+        </div>
+      </form>
+      <div class="coOutcome">
+        <section class="coPanel coStatusPanel">
+          <div class="coRow"><strong id="coStatus" role="status" aria-live="polite">条件を選んで「構成を探す」を押してください。</strong><span id="coClock"></span></div>
+          <progress id="coProgress" max="100" value="0" hidden aria-label="探索時間の経過"></progress>
+          <p id="coDiagnostics" class="coNote"></p>
+          <details id="coCoverage" hidden><summary>外部Buffの候補数と除外理由</summary><p id="coCoverageText" class="coNote"></p></details>
+        </section>
+        <div id="coStale" hidden>条件や元の構成が変わりました。表示中の結果は前回の検索時点のものです。</div>
+        <div id="coResults"></div>
+        <details class="coPanel coHelp">
+          <summary>計算の前提と制限</summary>
+          <p>指定したカタログ全体から候補を集め、装備とBuffを組み合わせて探索します。時間内に見つかった案のため、最適性の保証はありません。準備時間は探索時間に含みません。</p>
+          <p>全候補の技・魔法は付与可能と仮定した理論値です。必要スキル達成分では新規の技・魔法を現在のスキルで絞ります。登録済みの支援は残ります。入手可否、習得状況、消費、特殊な発動条件、他者からの付与可否は保証しません。</p>
+          <p>攻撃技・即時効果・自分への数値効果を計算できない技は自動選択しません。ペット支援は付与時の値です。装備の必要スキルを外すと、通常計算と同じ性能補正で比較します。</p>
+          <p>検索結果はこのタブ内に保持します。「構成JSONを保存」で、元の登録候補を残した別の構成を書き出せます。ゲームや公開版への送信は行いません。</p>
+        </details>
+      </div>
+    </div>
+  </template>
+</section>
+
 <script src="./src/domain/petParty.js?v=20261103-pet-expansion2" defer></script>
 <script src="./src/domain/attackDpsState.js?v=20261118-sustain" defer></script>
 <script src="./src/calc/sustainedAttack.js?v=20261118" defer></script>
@@ -1672,7 +1797,7 @@ MoE固有の主な仮定:
 <script src="./src/ui/attackDpsResult.js?v=20261118-sustained-search" defer></script>
 <script src="./src/ui/attackDpsControls.js?v=20261118-sustained-search" defer></script>
 <script src="./src/ui/appVersionBadge.js?v=20261018-public-ux" defer></script>
-<script src="./src/ui/mainTabs.js?v=20261018-release-ux" defer></script>
+<script src="./src/ui/mainTabs.js?v=20261221-alpha" defer></script>
 <script src="./src/ui/combatLogTab.js?v=20261018-skill-log-precision" defer></script>
 <script src="./src/ui/showcase.js?v=20261018-display-precision" defer></script>
 <script src="./src/storage/shareUrl.js?v=20261201" defer></script>
@@ -1733,7 +1858,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/idbImportPreview.js?v=1.24.4" defer></script>
-<script src="./src/domain/catalogData.js?v=20261216" defer></script>
+<script src="./src/domain/catalogData.js?v=20261221-alpha" defer></script>
 <script src="./src/domain/catalogSearch.js?v=20261009-weapon-procs" defer></script>
 <script src="./src/domain/equipmentEffectFacets.js?v=20261003-pet-search" defer></script>
 <script src="./src/domain/equipmentEffectFacetCatalog.js?v=20261007-weapon-destination" defer></script>
@@ -1825,5 +1950,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261221-alpha" defer></script>
 </body>
 </html>

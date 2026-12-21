@@ -247,3 +247,10 @@ src/data/generated/combatNumericPages/060.json
 src/data/generated/catalogUpdate20261211.generated.js
 src/data/generated/combatNumericPages/061.json
 src/data/generated/catalogUpdate20261216.generated.js
+src/optimizer/catalog-optimizer.worker.js
+src/optimizer/catalogCandidates.js
+src/optimizer/catalogProposals.js
+src/optimizer/catalogSearch.js
+src/ui/catalogOptimizer.js
+styles/catalogOptimizer.css
+src/data/generated/catalogOptimizerHints.json

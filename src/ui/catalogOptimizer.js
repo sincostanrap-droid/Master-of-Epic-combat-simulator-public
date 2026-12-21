@@ -1,0 +1,615 @@
+/* Disposable worker, immutable run snapshot and non-destructive JSON export. */
+(function(g) {
+  'use strict';
+  function resultConfig(snapshot,result) {
+    const config=structuredClone({inputs:snapshot.inputs,state:snapshot.state});
+    const st=config.state, s=snapshot.settings;
+    st.equipment=st.equipment.map(r=>({...r,enabled:false}));
+    st.composite=st.composite.map(r=>({...r,enabled:false}));
+    for (const entry of result.gear) {
+      if (entry.index!=null) st.equipment[entry.index].enabled=true;
+      else st.equipment.push({...structuredClone(entry.row),enabled:true});
+    }
+    for (const unit of result.buffs) unit.rows.forEach((row,i)=>{
+      const index=unit.indexes?.[i];
+      if (index==null) st.composite.push({...structuredClone(row),enabled:true});
+      else {
+        const saved=st.composite[index];
+        saved.enabled=true;
+        if (s.objectives.includes('sustainedDps')) {
+          saved.sustainMode=row.sustainMode;
+          saved.sustainDowntimeSeconds=row.sustainDowntimeSeconds;
+        }
+      }
+    });
+    if (s.objectives.some(key=>key==='attackDps'||key==='sustainedDps')) {
+      st.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:!!s.critical,sustainMinutes:s.minutes??3,
+        weaponCategory:s.motionCategory || st.attackDps?.weaponCategory});
+    }
+    return config;
+  }
+  g.MOECatalogOptimizerConfig=Object.freeze({resultConfig});
+  if (typeof document==='undefined') return;
+  const root=document.getElementById('catalogOptimizer');
+  if (!root) return;
+  const find=id=>document.getElementById('co'+id);
+  const val=id=>find(id).value;
+  const num=id=>val(id)===''?null:Number(val(id));
+  const checked=id=>find(id).checked;
+  const esc=value=>escapeHtml(String(value??''));
+  const labels={attack:'攻撃力',damage:'1回のダメージ',attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
+    magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
+    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',speed:'移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
+    wind:'耐風属性',neutral:'耐無属性',slots:'Buff枠',pets:'自分のペット',hitRate:'命中率'};
+  const direction=k=>['slots','pets','delay','cast'].includes(k)?-1:1;
+  const objectives=()=>['Primary','Secondary','Third'].map(val).filter(Boolean);
+  const label=k=>labels[k] || (k.startsWith('skill:')?k.slice(6)+'強化':k);
+  const stat=(o,k)=>k.startsWith('skill:') ? (o?.[k] || 0) : o?.[k];
+  const unit=k=>['crit','shortening','reduction','hitRate'].includes(k)?'%':'';
+  const digits=k=>['hp','mp','st','slots','pets'].includes(k)?0:1;
+  const format=(k,n)=>Number.isFinite(n)?fmt(n,digits(k))+unit(k):'—';
+  const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
+  const opt=(key,name)=>`<option value="${esc(key)}">${esc(name)}</option>`;
+  const text=(id,content)=>{find(id).textContent=content;};
+  const exclusions=new Map(), pins=new Map();
+  const sourceFields=new Map();
+  let choices=null, sampleRows=[], source='current', imported=null, importId=0;
+  let worker=null, ready=false, pending=null, serial=0, busy=false, initialized=false, timer, runStart, request,
+    found=[], current, active=0, stopTime=0;
+  function metricOptions(goal) {
+    const keys=Object.keys(labels).filter(k=>k!=='pets' && (goal || !['slots','attackDps','sustainedDps'].includes(k)));
+    return keys.map(k=>opt(k,label(k)+(goal ? direction(k)<0?' 最小':' 最大':''))).join('')+
+      '<optgroup label="スキル強化">'+SKILL_SIM_ALL.map(k=>opt('skill:'+k,k+'強化')).join('')+'</optgroup>';
+  }
+  function addCondition(key='hp',op='gte',value='') {
+    const row=document.createElement('div');
+    row.className='coCondition';
+    row.innerHTML='<select aria-label="条件の項目">'+metricOptions(false)+'</select>'+
+      '<select aria-label="比較条件"><option value="gte">以上</option><option value="lte">以下</option><option value="eq">一致</option></select>'+
+      '<input aria-label="条件値" type="number" step="any" required placeholder="数値"><button type="button" aria-label="条件を削除">×</button>';
+    const [metric,comparison,input,remove]=row.children;
+    metric.value=key;comparison.value=op;input.value=value;
+    metric.onchange=()=>{comparison.value=direction(metric.value)<0?'lte':'gte';};
+    remove.onclick=()=>{row.remove();markStale();};
+    find('Conditions').append(row);
+    markStale();
+    if (value==='') input.focus();
+  }
+  function settings() {
+    return {
+      objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
+      gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),weapon:val('Weapon'),
+      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),requireSkills:checked('Require'),
+      completeOnly:checked('Complete'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
+      budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
+      minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
+      pins:Array.from(pins,([key,name])=>({key,name})),
+      conditions:Array.from(find('Conditions').children,row=>({
+        key:row.children[0].value,op:row.children[1].value,value:row.children[2].valueAsNumber
+      }))
+    };
+  }
+  function snapshot() {
+    if (val('Source')==='sample') return example();
+    if (val('Source')==='import') {
+      if (!imported) throw Error('比較する構成JSON・TSVを選択してください。');
+      return {...structuredClone(imported),policy:{},npc:{},settings:settings()};
+    }
+    const cfg=collectConfig();
+    const policy=typeof catalogCandidatePolicy!=='undefined'?catalogCandidatePolicy.snapshot():{};
+    return {...cfg,policy,npc:optimizerRuntimeSnapshot().npc,settings:settings()};
+  }
+  function example() {
+    const st=DEFAULT_STATE();
+    Object.assign(st.skillSim.skills,{'弓':100,'戦闘技術':100,'着こなし':91,'筋力':100,'精神力':100,
+      '生命力':100,'持久力':90,'攻撃回避':100,'集中力':50});
+    st.skillSim.weaponSkill='弓';
+    st.equipment=normalizeEquipmentRows(structuredClone(sampleRows));
+    const inputs=standardCalculationInputs({raceSelect:'newtar',raceCoeff:0.2,str:100,spirit:100,weaponSkill:100,
+      weaponDamage:0,weaponWeight:0,techMultiplier:1,attackType:'attack',targetAC:80,targetEvasion:120,
+      targetRace:'',atkCap:500,allowCrit:false,critRate:0,critMultiplier:1.5});
+    return {state:st,inputs,policy:{},npc:{},settings:settings()};
+  }
+  function switchSource() {
+    const next=val('Source'), sample=next==='sample';
+    const controls=Array.from(find('Options').querySelectorAll('select[id],input[id]')).filter(el=>el.id!=='coFind');
+    const get=el=>el.type==='checkbox'?el.checked:el.value;
+    sourceFields.set(source,{controls:controls.map(get),conditions:settings().conditions,pins:[...pins],exclusions:[...exclusions]});
+    source=next;
+    const originalFields=sourceFields.get(source) || sourceFields.get('current');
+    if (sample && !sourceFields.has(source)) {
+      for (const el of controls) {
+        if (el.tagName==='SELECT') el.selectedIndex=0;
+        else if (el.type==='checkbox') el.checked=el.defaultChecked;
+        else el.value=el.defaultValue;
+      }
+      find('Primary').value='attackDps';find('Secondary').value='hp';find('Third').value='slots';
+      find('Critical').value='crit';find('Slots').value=22;find('PetsMax').value=1;find('Weapon').value='弓';
+      find('Conditions').replaceChildren();pins.clear();exclusions.clear();
+      addCondition('hp','gte',400);addCondition('hit','gte',160);addCondition('delay','lte',-60);
+    } else if (originalFields) {
+      controls.forEach((el,i)=>{el[el.type==='checkbox'?'checked':'value']=originalFields.controls[i];});
+      find('Conditions').replaceChildren();pins.clear();exclusions.clear();
+      originalFields.conditions.forEach(c=>addCondition(c.key,c.op,Number.isFinite(c.value)?c.value:''));
+      if (sourceFields.has(source)) {
+        originalFields.pins.forEach(([key,name])=>pins.set(key,name));
+        originalFields.exclusions.forEach(([key,name])=>exclusions.set(key,name));
+      }
+    }
+    resetComparison();
+  }
+  function resetComparison() {
+    request=null;found=[];current=null;
+    find('Coverage').hidden=true;
+    text('Status','条件を選んで「構成を探す」を押してください。');
+    find('Status').classList.remove('coError');text('Clock','');text('Diagnostics','');
+    find('Stale').hidden=true;find('Find').value='';find('Matches').replaceChildren();
+    drawExcluded();refreshControls();displayProfile();resting();
+  }
+  // Parse into a separate snapshot. Never call applyConfig, renderAll or
+  // the preset/autosave functions for a comparison-only file.
+  function parseBuild(value) {
+    const data=value.replace(/^\uFEFF/,'').trimStart();
+    const fullTsv=/^\[inputs\]\s*$/m.test(data) && /^\[(?:skillSim|equipment|composite)\]\s*$/m.test(data);
+    const cfg=fullTsv?parseConfigFromTsv(data):normalizeImportedConfig(JSON.parse(data));
+    const raw=cfg?.state;
+    if (!raw || !cfg.inputs || !(raw.skillSim || Array.isArray(raw.equipment) || Array.isArray(raw.composite)))
+      throw Error('構成全体のデータが必要です。');
+    const st=DEFAULT_STATE();
+    st.weaponReq=normalizeWeaponReqRows(raw.weaponReq,cfg.inputs);
+    st.skillSim=normalizeSkillSim(raw.skillSim);
+    st.attackDps=normalizeAttackDpsState(raw.attackDps);
+    st.petParty=MOE_PET_PARTY.normalize(raw.petParty);
+    st.combatTrial=raw.combatTrial?.version===1?structuredClone(raw.combatTrial):null;
+    st.equipment=normalizeEquipmentRows(raw.equipment);
+    st.composite=normalizeCompositeRows(raw.composite).filter(r=>r.catalogSource!=='skillSimMastery');
+    for (const k of ['pct','flat','conv','dmg','special','post','other']) st[k]=sanitizeImportedRows(raw[k]);
+    st.conv=st.conv.map(r=>({...r,baseOffset:r.baseOffset??(r.offset!=null?0:inferConversionBaseOffset(r)),offset:r.offset??0}));
+    return {state:st,inputs:standardCalculationInputs(cfg.inputs)};
+  }
+  async function importBuild(file=null) {
+    const id=++importId;
+    imported=null;
+    sourceFields.delete('import');
+    pins.clear();exclusions.clear();
+    text('ImportStatus','構成を読み込んでいます…');
+    find('ImportStatus').classList.remove('coError');
+    resetComparison();
+    try {
+      let data=find('Paste').value;
+      if (file) {
+        const bytes=await file.arrayBuffer();
+        if (id!==importId) return;
+        try {data=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+        catch {data=new TextDecoder('shift_jis').decode(bytes);}
+      }
+      const cfg=parseBuild(data);
+      imported=cfg;
+      find('Paste').value='';
+      find('File').value='';
+      text('ImportStatus','読込済み　装備 '+cfg.state.equipment.filter(equipmentCandidateHasData).length+'件 ／ Buff '+cfg.state.composite.length+'件');
+    } catch {
+      text('ImportStatus','構成を読み込めません。「保存・読込」の構成全体のJSONまたはTSVを指定してください。');
+      find('ImportStatus').classList.add('coError');
+    }
+    if (source==='import') resetComparison();
+  }
+  function markStale() {if (request && !busy) find('Stale').hidden=false;}
+  function refreshControls() {
+    const s=settings(), sustain=s.objectives.includes('sustainedDps'), dps=sustain || s.objectives.includes('attackDps');
+    find('Dps').hidden=!dps;
+    find('Sustain').hidden=!sustain;
+    find('Minutes').disabled=!sustain;
+    find('DowntimeLabel').hidden=!sustain || s.renew!=='refresh';
+    find('Downtime').disabled=find('DowntimeLabel').hidden;
+    find('Complete').disabled=dps;
+    find('Quality').disabled=find('Enhancement').disabled=s.equipment!=='all';
+    find('Skill').disabled=s.tech!=='all';
+    find('Magic').disabled=!['own','all'].includes(s.tech);
+    find('Level').disabled=s.pets!=='all';
+    const parts=[];
+    if (s.tech==='all') parts.push('付与スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
+    if (s.tech==='own') parts.push('新規の技は現在のスキル・付与時の魔力 '+s.casterMagic);
+    if (s.pets==='all') parts.push('新規ペット Lv'+s.petLevel);
+    if (s.minDuration>0) parts.push('時間不明は除外');
+    text('Assumptions',parts.join(' ／ '));
+  }
+  function drawExcluded() {
+    const target=find('Exclusions');
+    target.replaceChildren();
+    for (const list of [pins,exclusions]) if (list.size) {
+      const title=document.createElement('p');title.textContent=(list===pins?'今回の固定':'今回の除外')+'（押すと解除）';target.append(title);
+      list.forEach((name,key)=>{
+        const btn=document.createElement('button');btn.type='button';btn.textContent=name+' ×';
+        btn.onclick=()=>{list.delete(key);drawExcluded();markStale();if (found.length) drawResult();};target.append(btn);
+      });
+    }
+  }
+  function selectPolicy(fix,key,name,banKey) {
+    if (busy) return;
+    if (fix) {
+      exclusions.delete(banKey);
+      pins.set(key,name);
+    } else {
+      pins.delete(key);
+      if (banKey.startsWith('item:')) {
+        for (const pin of pins.keys()) if (pin.startsWith('c:'+banKey.slice(5)+':')) pins.delete(pin);
+      }
+      exclusions.set(banKey,name);
+    }
+    drawExcluded();markStale();
+    if (found.length) drawResult();
+    text('Status',name+' を'+(fix?'固定':'除外')+'しました。「構成を探す」で反映します。');
+  }
+  function manualChoices() {
+    const st=source==='current'?state:source==='import'?imported?.state:null;
+    const records=[];
+    if (!st) return records;
+    st.equipment.forEach((row,i)=>{
+      if (row.catalogId || !row.name) return;
+      const slot=EQUIPMENT_SLOTS.findIndex(e=>e.slot===row.slot);
+      if (slot!==-1) records.push(['e:'+i+':'+slot+':'+encodeURIComponent(row.name),row.name,'登録 '+row.slot]);
+    });
+    st.composite.forEach((row,i)=>{
+      if (!row.name || row.catalogRuleId || MOE_PET_PARTY.isPet(row)) return;
+      records.push(['b:'+i+':'+encodeURIComponent(row.name),row.name,'登録Buff '+(i+1)]);
+    });
+    return records;
+  }
+  function findCandidates(offset=0) {
+    const holder=find('Matches'), needle=catalogNorm(val('Find'));
+    holder.replaceChildren();
+    if (!needle) return;
+    if (!choices) {
+      holder.textContent='候補名を準備中…';
+      if (!worker) {try {startWorker();} catch (error) {fail(error.message);} }
+      else if (ready) worker.postMessage({type:'choices',id:serial});
+      return;
+    }
+    const exact=[],partial=[];
+    for (const choice of [...manualChoices(),...choices]) {
+      const name=catalogNorm(choice[1]);
+      if (name===needle) exact.push(choice);
+      else if (name.includes(needle)) partial.push(choice);
+    }
+    const matching=exact.concat(partial);
+    const p=document.createElement('p');
+    p.textContent=matching.length+'件'+(matching.length>15?'（'+(offset+1)+'～'+Math.min(offset+15,matching.length)+'件）':'');
+    holder.scrollTop=0;
+    holder.append(p);
+    for (const [key,name,kind,banKey=key] of matching.slice(offset,offset+15)) {
+      const el=document.createElement('div'), title=document.createElement('span');
+      title.textContent=name+'　'+kind; el.append(title);
+      for (const fix of [true,false]) {
+        const btn=document.createElement('button');btn.type='button';btn.textContent=fix?'固定':'除外';
+        btn.onclick=()=>selectPolicy(fix,key,fix?title.textContent:name,banKey);
+        el.append(btn);
+      }
+      holder.append(el);
+    }
+    for (const move of [-15,15]) {
+      if (offset+move<0 || offset+move>=matching.length) continue;
+      const btn=document.createElement('button');btn.type='button';btn.textContent=move<0?'前の15件':'次の15件';
+      btn.onclick=()=>findCandidates(offset+move);holder.append(btn);
+    }
+  }
+  function displayProfile() {
+    find('Import').hidden=source!=='import';
+    find('Run').disabled=source==='import' && !imported;
+    if (source==='import') {
+      text('Profile',imported?'読込構成　'+imported.state.skillSim.weaponSkill+' '+fmt(+imported.state.skillSim.skills[imported.state.skillSim.weaponSkill]||0,1):'構成の読込待ち');
+      text('SourceNote','ファイル内の固定・除外と保存時の入力値を使用。現在のカタログ指定やNPC補正は引き継ぎません。');
+      return;
+    }
+    if (val('Source')==='sample') {
+      text('Profile','弓の設定例　弓 100 ／ 戦闘技術 100 ／ 着こなし 91');
+      text('SourceNote','このタブだけで弓の例を使用中。対象はAC 80・回避120。元の登録内容と固定・除外には影響しません。');
+      return;
+    }
+    const st=state.skillSim;
+    text('SourceNote',Object.values(st.skills).some(v=>+v>0)?'':'スキルは未設定です。スキルシミュレータで設定するか、弓の設定例を選べます。');
+    const fixed=state.equipment.filter(r=>r.optimizerFixed).length+state.composite.filter(r=>r.fixed && r.enabled).length;
+    const policy=typeof catalogCandidatePolicy!=='undefined'?catalogCandidatePolicy.snapshot():{};
+    const excluded=state.equipment.filter(r=>r.optimizerExcluded).length+state.composite.filter(r=>r.excluded || r.fixed && !r.enabled).length;
+    text('Profile', '現在の武器スキル　'+st.weaponSkill+' '+fmt(+st.skills[st.weaponSkill]||0,1)+
+      '　／　登録の固定 '+fixed+'・除外 '+excluded+'　／　カタログ指定 '+Object.keys(policy).length);
+  }
+  function delta(key,old,newValue) {
+    if (!Number.isFinite(old) || !Number.isFinite(newValue)) return '';
+    const n=newValue-old;
+    if (Math.abs(n)<1e-6 || format(key,old)===format(key,newValue)) return '<span class="coSame">±0</span>';
+    return `<span class="${direction(key)*n>0?'coBetter':'coWorse'}">${n>0?'+':''}${format(key,n)}</span>`;
+  }
+  const metrics=['attack','damage','magic','hp','mp','st','hit','avoid','ac','crit','delay','slots'];
+  function metricGrid(before,after,keys) {
+    return '<div class="coMetrics">'+keys.map(k=>{
+      const b=stat(before,k), a=stat(after,k);
+      return `<div><span>${esc(label(k))}</span><strong>${after?format(k,a):format(k,b)}</strong>${after ? delta(k,b,a) : ''}</div>`;
+    }).join('')+'</div>';
+  }
+  function resting() {
+    if (source==='import' && !imported) {
+      find('Results').innerHTML='<section class="coPanel coGuide"><h3>比較する構成を選択</h3><p>構成全体のファイルを選ぶか、JSON・TSVを貼り付けて「比較元にする」を押してください。現在の構成はそのまま残ります。</p></section>';
+      return;
+    }
+    let overview='';
+    try {
+      const cfg=source==='current'?{state:clone(state),inputs:collectInputs()}:snapshot();
+      const m=computeMetrics(cfg.state,cfg.inputs);
+      const summary={attack:m.atk,damage:m.finalDamage,magic:m.stats.magic,hp:m.totalStats.hp,mp:m.totalStats.mp,st:m.totalStats.st,
+        hit:m.playerHit,avoid:m.forcedEvasion??m.totalStats.avoid,ac:m.defense,crit:m.extraStats.extraCritRatePct,delay:m.extraStats.extraAttackDelay,slots:m.slots.total};
+      overview=metricGrid(summary,null,metrics);
+    } catch {overview='<p>計算タブの入力を確認してください。</p>';}
+    find('Results').innerHTML=`<section class="coPanel"><div class="coRow"><h3>現在の構成</h3><span class="coBadge">比較元</span></div>${overview}</section>
+      <section class="coPanel coGuide"><h3>条件を決めて構成を比較</h3>
+      <p>第1目標が同じときだけ、次の目標を優先します。最大3案について、現在の構成から変わる数値や装備、Buffを確認できます。</p>
+      <p>たとえば「命中160以上」「攻撃ディレイ−60以下」を追加して、条件を満たす中で攻撃力が高い構成を探せます。</p></section>`;
+  }
+  function compareChoices(first,other) {
+    const a=new Map(first.gear.map(e=>[e.slot,e])), b=new Map(other.gear.map(e=>[e.slot,e]));
+    const slots=[...new Set([...a.keys(),...b.keys()])].filter(k=>a.get(k)?.key!==b.get(k)?.key);
+    const changes=slots.map(k=>k+'　'+(a.get(k)?.row.name||'なし')+' → '+(b.get(k)?.row.name||'なし'));
+    const added=other.buffs.filter(u=>!first.buffs.some(v=>u.key===v.key));
+    const removed=first.buffs.filter(u=>!other.buffs.some(v=>u.key===v.key));
+    for (const u of added) changes.push('追加　'+u.rows[0].name);
+    for (const u of removed) changes.push('解除　'+u.rows[0].name);
+    const summary=[slots.length?'装備 '+slots.length+'部位':'',added.length?'Buff ＋'+added.length:'',removed.length?'Buff −'+removed.length:''];
+    return {text:summary.filter(Boolean).join(' · '),changes};
+  }
+  function drawResult() {
+    const result=found[active];
+    if (!result) return;
+    const s=request.settings,primary=s.objectives[0],stats=result.stats,ok=result.ok;
+    const comparisons=found.map(entry=>compareChoices(found[0],entry));
+    const selections=found.map((entry,i)=>{
+      const description=i===0?'':`<small>1との差　${esc(comparisons[i].text)}</small>`;
+      return `<button type="button" data-index="${i}" aria-pressed="${i===active}">${ok?'候補 '+(i+1):'条件に近い案'}<strong>${format(primary,stat(entry.stats,primary))}</strong>${description}</button>`;
+    }).join('');
+    const missing=result.missing.map(c=>{
+      const near=c.distance<10**-digits(c.key);
+      const distance=near?format(c.key,10**-digits(c.key))+'未満の':format(c.key,c.distance);
+      const target=String(c.value)+unit(c.key);
+      return `<li>${esc(label(c.key))}　${format(c.key,c.actual)} ／ 条件 ${target}${{gte:'以上',lte:'以下',eq:'と一致'}[c.op]}${Number.isFinite(c.distance)?'（'+distance+(c.actual<c.value?'不足':'超過')+'）':''}</li>`;
+    });
+    const reasons=missing.concat(result.reasons.map(reason=>'<li>'+esc(reason)+'</li>'));
+    const names=[...new Set([...s.objectives,...s.conditions.map(c=>c.key),...metrics,'shortening','hitRate','speed','cast','pets'])];
+    const head=stat(stats,primary),base=stat(current,primary);
+    const before=new Map(request.state.equipment.filter(r=>r.enabled&&r.name).map(r=>[r.slot,r.name]));
+    const exclude=(kind,index,item)=>{
+      const key=item.id?'item:'+item.id:item.key;
+      if (exclusions.has(key)) return '<span class="coFixed">除外予定</span>';
+      if (pins.has(item.key)) return '<span class="coFixed">固定中</span>';
+      if (item.fixed && !request.settings.pins.some(p=>p.key===item.key)) return '<span class="coFixed">固定</span>';
+      return '<div class="coPolicyActions">'+['固定','除外'].map((name,i)=>
+        `<button class="${i?'coExclude':'coPin'}" type="button" data-kind="${kind}" data-place="${index}" ${busy?'disabled':''}>${name}</button>`).join('')+'</div>';
+    };
+    const detail=(title,lines)=>lines.some(Boolean)
+      ?'<details class="coEffect"><summary>'+esc(title)+'</summary>'+lines.filter(Boolean).map(t=>'<p>'+esc(t)+'</p>').join('')+'</details>':'';
+    const equipment=result.gear.map((item,i)=>{
+      const prior=before.get(item.slot), row=item.row;
+      const txt=prior && prior!==row.name ? '変更前　'+esc(prior) : '';
+      const bonus=row.equipBuffEnabled && row.equipBuffName ? '装備Buff　'+esc(row.equipBuffName) : '';
+      const conflict=item.duplicate?'<small class="coConflict">同じ装備Buffは '+esc(item.duplicate)+' の分のみ採用</small>':'';
+      const details=detail('性能・効果',[item.info.effects,item.info.bonus && '装備Buff　'+item.info.bonus]);
+      return `<li><div><span>${esc(item.slot)}${prior===row.name?' · 継続':''}</span><b>${esc(row.name || '空欄')}</b>${bonus?'<small>'+bonus+'</small>':''}${conflict}${txt?'<small>'+txt+'</small>':''}${details}</div>${exclude('gear',i,item)}</li>`;
+    });
+    const removed=[...before].filter(([slot])=>!result.gear.some(e=>e.slot===slot)).map(([,name])=>name);
+    const buffs=result.buffs.map((u,i)=>{
+      const names=u.rows.map((r,j)=>`<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${detail('効果',[u.info[j]])}`).join('');
+      return `<li><div><span>${{food:'食べ物',pets:'ペット支援',tech:'技・魔法など'}[u.kind]}</span>${names}</div>${exclude('buffs',i,u)}</li>`;
+    });
+    const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
+    const notes=[];
+    if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
+    if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps'].includes(k)) && current.crit<100-1e-6)
+      notes.push('比較元はクリ率上昇量が100%未満のため、クリティカル連打でのダメージとDPSを表示していません。');
+    if (result.suppressed.length) notes.push('競合で無効　'+result.suppressed.join('、'));
+    if (result.warnings.length) notes.push('一部の効果が未計算　'+result.warnings.join('、'));
+    if (removed.length) notes.push('外す装備　'+removed.join('、'));
+    if (removedBuffs.length) notes.push('外すBuff　'+removedBuffs.join('、'));
+    if (stats.refreshes) notes.push('更新 '+stats.refreshes.reduce((n,e)=>n+e.count,0)+'回 ／ 攻撃停止 '+fmt(stats.downtime,1)+'秒');
+    const resultHtml=`<section class="coPanel coRanking">
+      <div class="coRow"><h3>${esc(label(primary))}${direction(primary)<0?'が低い順':'が高い順'}</h3><span class="coBadge ${ok?'':'coNear'}">${ok?'条件達成':'条件未達'}</span></div>
+      <div class="coChoices">${selections}</div>
+      ${active?'<div class="coDifference"><b>候補1との違い</b>'+comparisons[active].changes.map(line=>'<div>'+esc(line)+'</div>').join('')+'</div>':''}
+      <div class="coFocus"><div><small>現在の${esc(label(primary))}</small><strong>${format(primary,base)}</strong></div>
+        <span aria-hidden="true">→</span><div><small>${ok?'候補 '+(active+1):'参考値'}</small><strong>${format(primary,head)}</strong></div>
+        ${delta(primary,base,head)}
+        <div class="coSlotInfo"><small>Buff枠</small><b>${stats.slots} / ${s.maxSlots}</b></div></div>
+      ${reasons.length?'<ul class="coReasons">'+reasons.join('')+'</ul>':''}
+      ${metricGrid(current,stats,names)}
+      <div class="coRow coFooter"><span>差分は検索開始時の構成との比較です。</span>
+      ${ok?'<button id="coDownload" type="button">構成JSONを保存</button>':''}</div>
+      </section>
+      ${notes.length?'<div class="coPanel coNotes">'+notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':''}
+      <div class="coLists">
+        <section class="coPanel"><h3>装備 <span>${result.gear.length}部位</span></h3><ul>${equipment.join('') || '<li>装備なし</li>'}</ul></section>
+        <section class="coPanel"><h3>外部Buff <span>${buffs.length}組</span></h3><ul>${buffs.join('') || '<li>外部Buffなし</li>'}</ul></section>
+      </div>`;
+    find('Results').innerHTML=resultHtml;
+  }
+  function save() {
+    const selected=found[active];
+    if (!selected?.ok) return;
+    const cfg=resultConfig(request,selected);
+    const url=URL.createObjectURL(new Blob([JSON.stringify(cfg,null,2)],{type:'application/json'}));
+    const a=document.createElement('a');
+    a.href=url;a.download='MoE_全カタログ最適化_案'+(active+1)+'_'+Date.now()+'.json';
+    a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  }
+  function setBusy(on) {
+    busy=on;
+    find('Fields').disabled=on;
+    find('Budget').disabled=on;
+    find('Run').hidden=on;
+    find('Stop').hidden=!on;
+    find('Progress').hidden=!on;
+    clearInterval(timer);
+    if (on) {
+      runStart=performance.now();stopTime=0;text('Clock','0.0秒');
+      find('Progress').removeAttribute('value');
+      timer=setInterval(()=>{
+        const now=performance.now();
+        text('Clock',((now-runStart)/1000).toFixed(1)+'秒');
+        if (stopTime) find('Progress').value=Math.max(0,100-(stopTime-now)/(10*request.settings.budget));
+      },120);
+    } else if (runStart) text('Clock',seconds(performance.now()-runStart));
+  }
+  function clearWorker() {
+    if (worker) worker.terminate();
+    worker=null;ready=false;pending=null;serial++;
+  }
+  function finish(message,error=false) {
+    setBusy(false);
+    text('Status',message);
+    find('Status').classList.toggle('coError',error);
+    if (found.length) drawResult();
+    else resting();
+  }
+  function fail(message) {
+    clearWorker();
+    text('Inventory','データの準備を中断しました。再検索で読み直します。');
+    finish(message,true);
+  }
+  function send() {
+    if (!ready || !pending) return;
+    const task=pending;pending=null;
+    worker.postMessage(task);
+  }
+  function onWorker({data}) {
+    if (data.type==='choices') {choices=data.choices;findCandidates();return;}
+    if (data.type==='ready') {
+      ready=true;
+      sampleRows=data.example;
+      if (val('Source')==='sample') {
+        if (pending) {request=example();pending.request=request;}
+        if (!found.length) resting();
+      }
+      text('Inventory', '装備・弾 '+data.equipment.toLocaleString()+'件　食べ物 '+data.foods+'件　技・魔法等 '+data.techniques.toLocaleString()+'件　ペット '+data.pets+'種'+(data.indexed?'':'　初回に索引を生成'));
+      if (val('Find') && !choices) findCandidates();
+      send();return;
+    }
+    if (data.type==='error') {
+      if (data.initialized) {text('Diagnostics','');finish(data.message,true);}
+      else fail(data.message);
+      return;
+    }
+    if (data.id!==serial || !busy) return;
+    if (data.current) current=data.current;
+    if (data.counts) {
+      const n=data.counts;
+      const info=['装備 '+n.equipment.toLocaleString()+'候補（左右別）','食べ物 '+n.food,'技等 '+n.tech,'ペット '+n.pets,
+        '評価 '+data.evaluated.toLocaleString()+'構成','準備 '+seconds(data.preparationMs)];
+      if (data.firstMs!=null) info.push('条件達成まで '+seconds(data.firstMs));
+      text('Diagnostics',info.join(' ／ '));
+      if (find('Coverage').hidden) {
+        const reasons=Object.entries(n.excludedByReason).sort((a,b)=>b[1]-a[1]).map(([reason,count])=>reason.replace(/。$/,'')+' '+count+'件');
+        text('CoverageText','新規候補 '+(n.buffs-n.registered)+'件、登録分 '+n.registered+'件。カタログから外れた '+n.skipped+'件の内訳　'+reasons.join(' ／ '));
+        find('Coverage').hidden=false;
+      }
+      if (!stopTime) stopTime=performance.now()+request.settings.budget*1000-data.searchMs;
+    }
+    if (data.type==='progress') {
+      text('Status',data.phase+(data.total?'　'+data.count.toLocaleString()+' / '+data.total.toLocaleString():''));
+      if (data.preview) {found=[data.preview];active=0;drawResult();}
+      return;
+    }
+    if (data.type!=='result') return;
+    found=data.results.length ? data.results : (data.closest?[data.closest]:[]);
+    active=0;
+    const mode=data.smallComplete?'小規模な組み合わせの確認を完了':data.expired?'指定時間で探索を終了':'候補の比較を終了';
+    if (!found.length) finish('組み合わせを作れませんでした。固定・装備枠・性別・武器種・弾の指定を確認してください。',true);
+    else if (!data.results.length) finish(mode+'。条件を満たす構成は見つかりませんでした。',true);
+    else finish(mode+'　条件達成 '+data.results.length+'案'+(data.smallComplete?'':'（最適性は未確定）'));
+    if (JSON.stringify(snapshot())!==JSON.stringify(request)) markStale();
+  }
+  function startWorker() {
+    if (worker) return;
+    if (location.protocol==='file:') throw Error('ファイルの直接表示では検索できません。ブラウザ版を開いてください。');
+    if (typeof Worker==='undefined') throw Error('このブラウザではWorkerを使用できません。');
+    const instance=new Worker(new URL('src/optimizer/catalog-optimizer.worker.js?v=20261221-alpha',document.baseURI));
+    worker=instance;
+    instance.onmessage=e=>{if (instance===worker) onWorker(e);};
+    instance.onerror=e=>{if (instance===worker) fail('検索処理を開始できませんでした。'+(e.message||'配信ファイルを確認してください。'));};
+    instance.onmessageerror=()=>{if (instance===worker) fail('計算結果を受け取れませんでした。');};
+    // Static scripts live in the body. Lazy catalog scripts inserted into the
+    // head must not change registration order after a visit to another tab.
+    instance.postMessage({id:serial,type:'init',scripts:Array.from(document.body.querySelectorAll('script[src]'),s=>s.src)});
+  }
+  function run(event) {
+    event.preventDefault();
+    if (busy) return;
+    try {
+      request=snapshot();
+      found=[];active=0;current=null;
+      find('Coverage').hidden=true;
+      find('Stale').hidden=true;find('Status').classList.remove('coError');
+      text('Diagnostics','条件を満たした案は探索中にも表示します。');
+      text('Status',ready?'候補を準備中…':'計算データを読み込み中…');
+      setBusy(true);
+      resting();
+      pending={type:'run',id:++serial,request};
+      startWorker();send();
+      const panel=root.querySelector('.coStatusPanel'), top=panel.getBoundingClientRect().top;
+      if (top<88 || top>innerHeight-140) panel.scrollIntoView({block:'start'});
+    } catch(error) {fail(error.message);}
+  }
+  function init() {
+    const template=find('Template');
+    root.append(template.content.cloneNode(true));
+    initialized=true;
+    find('Primary').innerHTML=metricOptions(true);
+    for (const [id,selected] of [['Secondary','hp'],['Third','slots']]) {
+      find(id).innerHTML=opt('','指定なし')+metricOptions(true);
+      find(id).value=selected;
+    }
+    find('Weapon').insertAdjacentHTML('beforeend',OPTIMIZER_MAIN_WEAPON_SKILLS.map(n=>opt(n,n)).join(''));
+    find('MotionCategory').insertAdjacentHTML('beforeend',Object.entries(ATTACK_DPS_WEAPON_CATEGORIES)
+      .filter(([key])=>key!=='15').map(([key,name])=>opt(key,name)).join(''));
+    for (const key of ['Pets','Food','Tech']) find(key).insertAdjacentHTML('beforeend',
+      opt('registered','登録済みのみ')+opt('current','現在ONを固定')+opt('none','使わない'));
+    find('Enhancement').innerHTML=Array.from({length:8},(_,i)=>opt(i,i?'＋'+i:'なし')).join('');
+    find('Form').onsubmit=run;
+    find('Source').onchange=switchSource;
+    find('File').onchange=()=>{const file=find('File').files[0];if (file) importBuild(file);};
+    find('Read').onclick=()=>importBuild();
+    find('Find').oninput=()=>findCandidates();
+    find('Form').addEventListener('input',event=>{if (event.target!==find('Find')) {markStale();refreshControls();}});
+    find('Form').addEventListener('change',refreshControls);
+    find('Add').onclick=()=>addCondition();
+    find('Stop').onclick=()=>{
+      clearWorker();
+      text('Inventory','次の検索時にカタログを再読み込みします。');
+      finish(found.length?'探索を停止しました。途中の参考結果です。':'探索を停止しました。');
+    };
+    root.querySelectorAll('[data-quick]').forEach(button=>button.onclick=()=>{
+      const k=button.dataset.quick;
+      const existing=[...find('Conditions').children].find(row=>row.children[0].value===k);
+      if (existing) {existing.children[2].focus();return;}
+      addCondition(k,k==='delay'?'lte':'gte',{hp:400,hit:160,delay:-60,crit:100,shortening:20}[k]);
+    });
+    find('Results').onclick=event=>{
+      const b=event.target.closest('button');if (!b) return;
+      if (b.id==='coDownload') return save();
+      if (b.dataset.index!=null) {active=Number(b.dataset.index);drawResult();return;}
+      if (b.dataset.kind && !busy) {
+        const e=found[active][b.dataset.kind][Number(b.dataset.place)];
+        const key=e.id?'item:'+e.id:e.key;
+        selectPolicy(b.classList.contains('coPin'),e.key,e.row?.name || e.rows[0].name,key);
+      }
+    };
+    refreshControls();
+  }
+  function show() {
+    if (!initialized) init();
+    displayProfile();
+    if (!found.length && !busy) resting();
+    if (!busy && request && JSON.stringify(request)!==JSON.stringify(snapshot())) markStale();
+    if (!worker && !request) {
+      try { startWorker(); } catch(error) { fail(error.message); }
+    }
+  }
+  document.addEventListener('moe:main-tab-activated',event=>{if (event.detail?.id==='catalogOptimizer') show();});
+  if (location.hash==='#catalogOptimizer' && root.closest('[data-tab-panel="catalogOptimizer"]')) activateMainTab('catalogOptimizer');
+  else if (root.closest('[data-tab-panel="catalogOptimizer"]')?.hidden===false) show();
+})(globalThis);

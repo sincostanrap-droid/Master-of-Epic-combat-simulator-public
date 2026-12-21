@@ -1,0 +1,134 @@
+/* Scope every control to the prototype. Existing tabs keep their styles. */
+[data-tab-panel="catalogOptimizer"] > .tabSectionHint {display:none}
+#catalogOptimizer {
+  --co-ink:#213754; --co-soft:#5b708b; --co-line:#d9e3ef; --co-blue:#315f9e; --co-tint:#f1f6fc;
+  line-height:1.55; color:var(--co-ink); font-size:14px; min-width:0;
+}
+#catalogOptimizer * {box-sizing:border-box}
+#catalogOptimizer [hidden] {display:none!important}
+#catalogOptimizer .coHeader, #catalogOptimizer .coRow {
+  display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;
+}
+#catalogOptimizer .coHeader {margin:2px 2px 16px;gap:6px 18px}
+#catalogOptimizer h2, #catalogOptimizer h3 {padding:0;border:0;margin:0;color:var(--co-ink);letter-spacing:.02em}
+#catalogOptimizer h2 {font-size:21px;line-height:1.4}
+#catalogOptimizer h3 {font-size:15px;font-weight:750}
+#catalogOptimizer h2 span,#catalogOptimizer h3 span {font-size:12px;color:var(--co-blue);font-weight:600}
+#catalogOptimizer p {margin:6px 0;line-height:1.65;overflow-wrap:anywhere}
+#catalogOptimizer .coHeader p,#catalogOptimizer #coProfile {margin:3px 0;font-size:12px;color:var(--co-soft)}
+#catalogOptimizer .coLayout {display:grid;grid-template-columns:minmax(320px,356px) minmax(0,1fr);gap:16px;align-items:start}
+#catalogOptimizer .coLayout > *,#catalogOptimizer .coPanel,#catalogOptimizer fieldset {min-width:0}
+#catalogOptimizer .coPanel {
+  background:white; border:1px solid var(--co-line); border-radius:14px;
+  padding:16px 18px; box-shadow:0 2px 6px rgba(39,63,103,.04);
+}
+#catalogOptimizer #coForm {padding:0;overflow:visible;margin:0}
+#catalogOptimizer fieldset {border:0;margin:0;padding:0}
+#catalogOptimizer fieldset > section {padding:14px 16px;border-bottom:1px solid var(--co-line)}
+#catalogOptimizer label {display:grid;grid-template-columns:1fr;gap:4px;margin:8px 0 0;font-size:12px;font-weight:600;color:var(--co-soft)}
+#catalogOptimizer label.coCheck {grid-template-columns:auto minmax(0,1fr);align-items:center;gap:7px;margin:10px 0 4px;font-weight:500;font-size:13px;color:var(--co-ink)}
+#catalogOptimizer select,#catalogOptimizer input:not([type="checkbox"]) {
+  width:100%;max-width:100%;height:35px;min-width:0;background-color:white;border:1px solid #c6d4e4;
+  font-weight:500;font-size:13px;color:var(--co-ink);padding:4px 7px;border-radius:7px;
+}
+#catalogOptimizer input[type="checkbox"] {width:16px;height:16px;margin:0;accent-color:var(--co-blue)}
+#catalogOptimizer button {box-shadow:none;margin:0;border:1px solid #cbd9eb;color:var(--co-blue);background:#fff;
+  padding:6px 10px;font-size:13px;line-height:1.5;border-radius:7px;font-weight:600;white-space:normal}
+#catalogOptimizer button:hover:not(:disabled) {background-color:var(--co-tint);border-color:var(--co-blue)}
+#catalogOptimizer :focus-visible {outline:3px solid #92b8ee;outline-offset:2px}
+#catalogOptimizer :disabled {cursor:default;opacity:.65}
+#catalogOptimizer .coPair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px;align-items:end}
+#catalogOptimizer .coPair label {min-width:0}
+#catalogOptimizer .coMainGoal select {font-weight:700;color:var(--co-blue);background:var(--co-tint);font-size:15px;height:38px}
+#catalogOptimizer .coCondition {display:grid;grid-template-columns:minmax(0,1fr) 66px 70px 26px;gap:5px;align-items:center;margin:9px 0}
+#catalogOptimizer .coCondition button,#catalogOptimizer .coLink {background:transparent;border-color:transparent;padding:1px 2px}
+#catalogOptimizer .coCondition button {font-size:18px;color:#895151}
+#catalogOptimizer .coShortcuts,#catalogOptimizer #coExclusions {display:flex;gap:6px;flex-wrap:wrap}
+#catalogOptimizer .coShortcuts {margin:11px 0 0}
+#catalogOptimizer .coShortcuts button,#catalogOptimizer #coExclusions button {padding:4px 9px;border-radius:14px;font-size:12px;line-height:1.45;background:var(--co-tint);border-color:#dbe7f4}
+#catalogOptimizer #coExclusions p {flex-basis:100%;font-size:12px}
+#catalogOptimizer summary {color:var(--co-blue);cursor:pointer;font-size:13px;font-weight:650;padding:2px 0}
+#catalogOptimizer fieldset details {margin:10px 0 0}
+#catalogOptimizer .coActions {display:flex;align-items:end;gap:14px;background:#f7faff;padding:10px 16px 14px;
+  border-top:1px solid var(--co-line);border-radius:0 0 14px 14px;position:sticky;bottom:0;z-index:2}
+#catalogOptimizer .coActions label {margin:0;width:94px}
+#catalogOptimizer .coActions button {background:var(--co-blue);color:#fff;border:0;flex:1;font-size:15px;padding:10px}
+#catalogOptimizer #coRun:hover {background:#204f91}
+#catalogOptimizer #coStop {background:#933f38}
+#catalogOptimizer .coOutcome,#catalogOptimizer #coResults {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#catalogOptimizer .coNote,#catalogOptimizer .coFooter,#catalogOptimizer .coHelp p {color:var(--co-soft);font-size:12px}
+#catalogOptimizer .coNote:empty {display:none}
+#catalogOptimizer .coStatusPanel {background:#f8fbff;border-left:4px solid #477bb9;padding:13px 16px}
+#catalogOptimizer #coStatus {font-size:14px;overflow-wrap:anywhere}
+#catalogOptimizer #coStatus.coError {color:#925318}
+#catalogOptimizer #coClock {font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+#catalogOptimizer #coProgress {display:block;width:100%;height:10px;accent-color:var(--co-blue);margin:10px 0 4px}
+#catalogOptimizer .coBadge,#catalogOptimizer .coFixed {background:#e0f4ee;color:#146551;display:inline-block;padding:3px 9px;border-radius:15px;font-size:12px;font-weight:700}
+#catalogOptimizer .coFixed {background:#ecf1f9;color:var(--co-soft);white-space:nowrap}
+#catalogOptimizer .coNear,#catalogOptimizer .coReasons,#catalogOptimizer #coStale {background:#fff5df;color:#8a510e}
+#catalogOptimizer .coReasons,#catalogOptimizer #coStale {padding:10px 14px;border-radius:9px;font-size:13px}
+#catalogOptimizer .coReasons {padding-left:32px}
+#catalogOptimizer .coChoices,#catalogOptimizer .coMetrics,#catalogOptimizer .coLists {display:grid;gap:10px;margin-top:12px}
+#catalogOptimizer .coChoices {grid-template-columns:repeat(auto-fit,minmax(98px,1fr))}
+#catalogOptimizer .coChoices button {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;font-size:12px}
+#catalogOptimizer .coChoices strong {font-size:16px}
+#catalogOptimizer .coChoices small {width:100%;line-height:1.4;color:#4b6381;overflow-wrap:anywhere}
+#catalogOptimizer .coDifference {background:#f7f9fc;font-size:12px;padding:8px 12px;margin-top:10px;border-radius:8px;overflow-wrap:anywhere}
+#catalogOptimizer .coChoices button[aria-pressed="true"] {border-color:var(--co-blue);background:#edf4ff;box-shadow:inset 0 0 0 1px var(--co-blue)}
+#catalogOptimizer .coFocus {display:flex;align-items:center;flex-wrap:wrap;gap:10px 20px;margin:14px 0 4px;padding:16px;background:var(--co-tint);border-radius:10px}
+#catalogOptimizer .coFocus strong {font-size:24px;color:var(--co-blue);line-height:1.2;font-variant-numeric:tabular-nums}
+#catalogOptimizer .coFocus div:first-child strong {font-size:21px;color:var(--co-soft)}
+#catalogOptimizer .coSlotInfo {margin-left:auto;font-size:18px}
+#catalogOptimizer small,#catalogOptimizer .coMetrics div>span:first-child,#catalogOptimizer .coLists li div>span {
+  display:block;color:var(--co-soft);font-size:12px;font-weight:500;
+}
+#catalogOptimizer .coMetrics {grid-template-columns:repeat(auto-fit,minmax(119px,1fr));gap:8px}
+#catalogOptimizer .coMetrics div {background:#f7f9fc;border-radius:8px;padding:9px 10px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#catalogOptimizer .coMetrics strong {font-size:17px;margin-right:7px}
+#catalogOptimizer .coMetrics div>span:not(:first-child) {display:inline-block;font-size:12px}
+#catalogOptimizer .coBetter {color:#076750;font-weight:700}
+#catalogOptimizer .coWorse {color:#ac4c39;font-weight:700}
+#catalogOptimizer .coSame {color:#697e95}
+#catalogOptimizer .coFooter {margin-top:13px}
+#catalogOptimizer .coGuide p,#catalogOptimizer .coNotes p {font-size:13px;color:var(--co-soft)}
+#catalogOptimizer .coLists {grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0;align-items:start}
+#catalogOptimizer .coLists ul {margin:10px 0 0;list-style:none;padding:0}
+#catalogOptimizer .coLists li {display:flex;align-items:center;justify-content:space-between;gap:9px;border-top:1px solid var(--co-line);padding:9px 0;overflow-wrap:anywhere;font-size:13px}
+#catalogOptimizer .coLists li:last-child {padding-bottom:0}
+#catalogOptimizer .coLists b {display:block;font-weight:650}
+#catalogOptimizer .coStatusPanel {scroll-margin-top:98px}
+#catalogOptimizer .coLists li>div:first-child {min-width:0}
+#catalogOptimizer .coLists .coEffect {margin-top:3px}
+#catalogOptimizer .coLists .coEffect summary {font-size:12px;font-weight:550}
+#catalogOptimizer .coLists .coEffect p {margin:4px 0 8px;padding:6px 8px;font-size:12px;background:var(--co-tint);border-radius:6px}
+#catalogOptimizer .coLists .coConflict {color:#8a510e}
+#catalogOptimizer .coLists .coPolicyActions {display:flex;gap:4px;flex:none;flex-wrap:wrap;max-width:85px}
+#catalogOptimizer .coLists .coPolicyActions button, #catalogOptimizer #coMatches button {font-size:12px;white-space:nowrap;padding:4px 6px}
+#catalogOptimizer #coMatches {max-height:240px;overflow:auto}
+#catalogOptimizer #coMatches>div {display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:5px;padding:7px 0;border-top:1px solid var(--co-line);font-size:12px}
+#catalogOptimizer #coMatches span {overflow-wrap:anywhere}
+#catalogOptimizer .coContext label {margin-top:0;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px}
+#catalogOptimizer .coContext {background:#f6f9fe;border-radius:14px 14px 0 0}
+#catalogOptimizer #coPaste {min-height:70px;max-width:100%;width:100%;resize:vertical;background:white;border-radius:7px;border:1px solid #c6d4e4;font-size:12px}
+#catalogOptimizer #coFile {padding:5px;font-size:12px}
+#catalogOptimizer #coImportStatus.coError {color:#953d2f}
+#catalogOptimizer .coPolicyActions .coPin {background:var(--co-tint)}
+#catalogOptimizer .coHelp {padding:11px 16px}
+@media(max-width:1070px) {
+  #catalogOptimizer .coLists {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:860px) {
+  #catalogOptimizer .coLayout {grid-template-columns:minmax(0,1fr)}
+  #catalogOptimizer .coMetrics {grid-template-columns:repeat(auto-fit,minmax(115px,1fr))}
+  #catalogOptimizer .coActions {position:static}
+}
+@media(max-width:480px) {
+  #catalogOptimizer .coHeader h2 {font-size:18px}
+  #catalogOptimizer .coPanel,#catalogOptimizer fieldset > section {padding:12px}
+  #catalogOptimizer .coCondition {grid-template-columns:minmax(0,1fr) 64px 65px 20px;gap:4px}
+  #catalogOptimizer .coChoices {grid-template-columns:repeat(auto-fit,minmax(75px,1fr));gap:5px}
+  #catalogOptimizer .coFocus {gap:6px 10px;padding:12px}
+  #catalogOptimizer .coFocus strong {font-size:19px}
+  #catalogOptimizer .coSlotInfo {margin-left:0;flex-basis:100%;font-size:14px}
+  #catalogOptimizer .coSlotInfo small {display:inline;margin-right:8px}
+}
