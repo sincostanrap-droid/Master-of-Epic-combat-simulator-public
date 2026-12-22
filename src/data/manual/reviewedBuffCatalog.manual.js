@@ -3,7 +3,7 @@
 // タケミカヅチ -25 / リリース オブ マジック -25。
 // __MOE_REVIEWED_BUFF_ATTACK_DELAY_FLAT_FIX_V2__
 // Reviewed Buffの「攻撃ディレイ-N」を extraAttackDelay（固定値）として扱う。
-// 正式値: レイジ ドライブ -10 / トリニティ エンハンス -20 / フォース ステップ -20。
+// 正式値: トリニティ エンハンス -20 / フォース ステップ -20。
 // __MOE_REVIEWED_BUFF_ATTACK_DELAY_FLAT_FIX_V1__
 // Reviewed Buffの「攻撃ディレイ-N」を extraAttackDelay（固定値）へ統一。
 // フォース ステップはユーザー確認値 -10。
@@ -105,43 +105,8 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
     skillLabel: "シャウト",
     defaultSkill: 100,
     conflictGroup: "attack-delay:wild-roar",
-    description: "攻撃ディレイ短縮はシャウト90で-33、100で-36。持続時間はMedi記録の実測表を補間。100超の短縮量は90→100の傾きを延長した推定値。",
-    evaluate(input) {
-      const skill = Math.max(0, Number(input.skill) || 0);
-
-      let delay;
-      let estimated = false;
-
-      if (skill <= 100) {
-        delay = reviewedBuffInterpolateTable(skill, [
-          [80, -30],
-          [90, -33],
-          [100, -36]
-        ]);
-      } else {
-        delay = -36 - (skill - 100) * 0.3;
-        estimated = true;
-      }
-
-      const duration = reviewedBuffInterpolateTable(skill, [
-        [80, 12.75],
-        [90, 14.69],
-        [100, 16.63],
-        [110, 18.57],
-        [120, 20.48],
-        [150, 26.25],
-        [165, 31.0]
-      ]);
-
-      const delayValue = reviewedBuffRound1(delay);
-      const seconds = reviewedBuffRound1(duration);
-
-      return {
-        extraAttackDelay: delayValue,
-        durationSeconds: seconds,
-        note: `カタログ由来 / シャウト${skill} / 攻撃ディレイ${delayValue} / 持続${seconds}秒${estimated ? " / 短縮量は100超推定" : ""}`
-      };
-    }
+    description: "シャウトから攻撃ディレイの減算量と持続時間を計算。",
+    evaluate() { return {}; }
   },
   {
     id: "keen-edge",
@@ -472,36 +437,15 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
     defaultSkill: 100,
     conflictGroup: "battle:attack-enhancement",
     reference: true,
-    description: "参考補間。強化100で攻撃力約+35・28秒、強化120相当で約+41.5・35秒。素手以外の通常アタック13%短縮。",
-    evaluate(input) {
-      const skill = Math.max(0, Number(input.skill) || 0);
-      const clamped = Math.max(100, Math.min(120, skill));
-      const t = (clamped - 100) / 20;
-      const attack = 35 + (41.5 - 35) * t;
-      const duration = 28 + (35 - 28) * t;
-      const atk = Math.round(attack * 10) / 10;
-      const seconds = Math.round(duration * 10) / 10;
-      return {
-        flatAttack: atk,
-        extraAttackDelayPct: -13,
-        durationSeconds: seconds,
-        note: `カタログ由来・参考補間 / 強化相当${skill} / 攻撃力+${atk} / 持続${seconds}秒 / 通常アタック13%短縮`
-      };
-    }
+    description: "攻撃力上昇と攻撃ディレイ13%短縮。",
+    evaluate() { return {}; }
   },
 // __MOE_REVIEWED_BUFF_CATALOG_BULK_BATCH2_V1__
   {
   id: "acceleration", name: "アクセラレイション", category: "複合魔法/補助",
   inputKind: "magic", defaultMagic: 150, conflictGroup: "attack-delay:acceleration", reference: true,
-  description: "強化100+50実測表を魔力で区間補間。効果量は攻撃ディレイ減算値。",
-  evaluate(input) {
-    const magic=Math.max(0,Number(input.magic)||0);
-    const delay=reviewedBuffInterpolateTable(magic,[[150,-21],[200,-24],[300,-30],[400,-35],[500,-41]]);
-    const duration=reviewedBuffInterpolateTable(magic,[[150,156],[200,183],[300,235],[400,280],[500,340]]);
-    const value=reviewedBuffRound1(delay), sec=reviewedBuffRound1(duration);
-    return { extraAttackDelay:value, durationSeconds:sec,
-      note:`ユーザー提供実測 / 強化100+50 / 魔力${magic} / 攻撃ディレイ${value} / 持続${sec}秒` };
-  }
+  description: "強化魔法と魔力から攻撃ディレイの減算量と持続時間を計算。",
+  evaluate() { return {}; }
 },
 // __MOE_REVIEWED_BUFF_CATALOG_GIRYU_V1__
   // __MOE_GIRYU_CONFLICT_NONE_FIX_V1__
@@ -1190,16 +1134,9 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
   inputKind: "none",
   conflictGroup: "",
   reference: true,
-  manualRequired: true,
-  manualFields: ["攻撃力"],
   sourceCandidateNo: 1268,
-  description: "攻撃力上昇量を手入力。アタックディレイ-15は固定。",
-  evaluate() {
-    return {
-      extraAttackDelay: -15,
-      note: "134件レビュー済みBuffマスター / 手入力必須 / 攻撃力上昇量を手入力。アタックディレイ-15は固定。"
-    };
-  }
+  description: "攻撃力上昇と攻撃ディレイ13%短縮。",
+  evaluate() { return {}; }
 },
 {
   id: "reviewed-manual-1270",
@@ -1379,24 +1316,8 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
   conflictGroup: "",
   reference: true,
   sourceCandidateNo: 1305,
-  description: "神秘魔法と魔力から全耐性上昇・ダメージカット率・効果時間を推定。",
-  evaluate(input) {
-    const skill = Math.max(0, Number(input.skill) || 0);
-    const magic = Math.max(0, Number(input.magic) || 0);
-    const resist = reviewedBuffRound1(skill * 0.12043 + magic * 0.08880 + 16.828);
-    const damageReduce = reviewedBuffRound1(skill * 0.01440 + magic * 0.02643 + 16.848);
-    const seconds = reviewedBuffRound1(skill * 0.85051 + magic * 0.46778 + 77.953);
-    return {
-      extraFireRes: resist,
-      extraWaterRes: resist,
-      extraEarthRes: resist,
-      extraWindRes: resist,
-      extraNeutralRes: resist,
-      extraDamageReducePct: damageReduce,
-      durationSeconds: Math.max(0, seconds),
-      note: `134件レビュー済みBuffマスター / 参考値・外挿対応 / 神秘魔法${skill}・魔力${magic} / 全耐性+${resist}・ダメージカット${damageReduce}%推定 / 持続${Math.max(0, seconds)}秒`
-    };
-  }
+  description: "神秘魔法と魔力から全耐性、物理軽減率、持続時間を計算。",
+  evaluate() { return {}; }
 },
 {
   id: "dragon-force",
@@ -1493,19 +1414,8 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
   defaultSkill: 100,
   conflictGroup: "",
   reference: true,
-  description: "攻撃力・命中・回避・防御 = 自然調和×0.172+7.55。アタックディレイ-13。",
-  evaluate(input) {
-    const skill = Math.max(0, Number(input.skill) || 0);
-    const value = reviewedBuffRound1(skill * 0.172 + 7.55);
-    return {
-      flatAttack: value,
-      extraHit: value,
-      extraAvoid: value,
-      extraAC: value,
-      extraAttackDelay: -13,
-      note: `134件レビュー済みBuffマスター / 自然調和${skill} / 攻撃力・命中・回避・防御+${value} / 攻撃ディレイ-13`
-    };
-  }
+  description: "自然調和に応じて攻撃力・命中・回避・防御が上昇し、攻撃ディレイを18%短縮。",
+  evaluate() { return {}; }
 },
 {
   id: "steam-burst",
@@ -1570,13 +1480,8 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
   category: "複合技/補助",
   inputKind: "none",
   conflictGroup: "",
-  description: "キックスキル+10。skillPlusとして表示・集計・最適化へ反映。",
-  evaluate() {
-    return {
-      extraEffects: [{ key: "skillPlus", name: "キック", value: 10, unit: "", scope: "display" }],
-      note: "134件レビュー済みBuffマスター / 固定値 / キックスキル+10 / キックスキル+10をskillPlusへ反映"
-    };
-  }
+  description: "キックの固定威力用スキル＋15。",
+  evaluate() { return {}; }
 },
 {
   id: "belka-magic-circle-vita",
@@ -1727,15 +1632,8 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
   category: "複合技/補助",
   inputKind: "none",
   conflictGroup: "",
-  description: "与ダメージ+20% / 攻撃ディレイ-10 / 回避-50%。",
-  evaluate() {
-    return {
-      dmgPct: 20,
-      extraAttackDelay: -10,
-      extraAvoidPct: -50,
-      note: "134件レビュー済みBuffマスター / 固定値・固定割合 / 与ダメージ+20% / 攻撃ディレイ-10 / 回避-50%"
-    };
-  }
+  description: "与ダメージ+20% / 攻撃ディレイ-10% / 回避-50%。",
+  evaluate() { return {}; }
 },
 {
   id: "zetsudan",
@@ -1802,13 +1700,8 @@ window.MOE_REVIEWED_BUFF_CATALOG_MANUAL = [
   category: "複合技/補助",
   inputKind: "none",
   conflictGroup: "physical-damage:force-boost",
-  description: "与ダメージ+100%。",
-  evaluate() {
-    return {
-      dmgPct: 100,
-      note: "134件レビュー済みBuffマスター / 固定割合 / 与ダメージ+100%"
-    };
-  }
+  description: "次の一撃の与ダメージが通常+100%、War Ageで+20%。",
+  evaluate() { return {}; }
 },
 {
   id: "gigantic-mode",

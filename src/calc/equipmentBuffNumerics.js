@@ -153,6 +153,14 @@
   }
   if(key===13482)for(const e of row.extraEffects)
    if(e.key==='elementDamagePct'&&e.name==='無属性'&&+e.value===20&&e.note==='Wiki併用2 / グループA')e.value=15;
+  // Reviewed kind 147, selectors 16/17. Only move the legacy catalog value.
+  if(key===13953 || [11834,13398,13714,13715].includes(key)){
+   const flat=key===13953?'equipBuffExtraAttackDelay':'equipBuffExtraMagicDelay';
+   if(+row[flat]===-5 && (!+row[flat+'Pct'] || +row[flat+'Pct']===-5)){
+    row[flat]=0;
+    row[flat+'Pct']=-5;
+   }
+  }
   const entries=reviewed.get(key);
   if(!entries)return row;
   // Correct known catalog artifacts on the calculation copy only.

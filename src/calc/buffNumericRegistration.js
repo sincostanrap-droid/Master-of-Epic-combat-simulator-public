@@ -22,6 +22,18 @@
       ...(Number.isFinite(e.count)?{count:e.count}:{}),...(Number.isFinite(e.total)?{total:e.total}:{}),...(Number.isFinite(e.intervalSeconds)?{intervalSeconds:e.intervalSeconds}:{})};
     if(e.kind===2&&bundle.row.isAttack&&!/回復/.test(record.name))record.name='ダメージ（指定したばらつき）';
     values.push(record);
+    // These selectors have no generic stat field. Preserve the distinction
+    // between percentage points (41), percentages (147) and factors (108).
+    if(canApply && e.definitionId===rootId && [16,17].includes(e.selector) &&
+       ((e.kind===41 && e.unit==='ポイント') || (e.kind===147 && e.unit==='%'))){
+      const field=(e.selector===17?'extraAttackDelay':'extraMagicDelay')+(e.kind===147?'Pct':'');
+      fields.set(field,(fields.get(field)||0)+e.value);
+      applied.push(e.id);
+    }
+    if(canApply && rootId===3980 && e.definitionId===rootId && e.kind===47 && e.selector===18 && e.unit==='%'){
+      fields.set('extraDamageReducePct',e.value);
+      applied.push(e.id);
+    }
     if(canApply&&rootId===9509&&e.kind===244&&e.selector===5&&e.unit==='倍'&&e.value>1){
       output.special=e.value;output.specialTarget='chaos';applied.push(e.id);
     }
@@ -76,7 +88,7 @@
   }
   // Some reviewed self-casts were unresolved in the generic recipient
   // import. Do not extend this to enemy, pet or on-hit transfers.
-  const self=bundle.row.recipient==='player'||[83,1633,13605,9509].includes(rootId)||
+  const self=bundle.row.recipient==='player'||[83,504,1633,3980,5087,10061,13605,9509].includes(rootId)||
     (input.assumeActivation===true&&[1570,14487,1632,347].includes(rootId))||
     (input.singleStrike===true&&[11268,11025,13084].includes(rootId));
   for(const e of result.effects)if(e.definitionId===rootId||!childIds.has(e.definitionId))visit(e,'',e.definitionId===rootId&&self&&!e.conditional);
