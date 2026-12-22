@@ -85,7 +85,7 @@ function computeAttackDpsAlpha(metrics=null) {
   const weapon = selectedWeaponForCalc(state);
   const currentDamage = metrics && Number.isFinite(+metrics.finalDamage) ? Math.floor(+metrics.finalDamage) : 0;
   const currentWeaponDelay = weapon && +weapon.weaponAttackInterval > 0 ? +weapon.weaponAttackInterval : 0;
-  const delayAuto = collectAttackDpsDelaySources(state);
+  const delayAuto = collectAttackDpsDelaySources(state,metrics?.equipmentBuffWorld);
   return calculateAttackDps({cfg, weapon, currentDamage, currentFollowups:metrics?.attackFollowups, currentHitRatePct:metrics?.hitRatePct ?? 100, currentWeaponDelay, delayAuto});
 }
 

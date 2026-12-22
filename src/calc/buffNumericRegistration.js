@@ -3,12 +3,15 @@
  const meanings=common?require('../data/generated/catalogEffectNames.generated.js'):root.MOE_CATALOG_EFFECT_NAMES;
  const formulaDefinitions=common?require('./combatEffectFormulas.js'):root.MOE_COMBAT_EFFECT_FORMULAS;
  const nonQuantity=new Set(meanings?.descriptionOnlyKinds||[]);
+ const areaChild=Object.freeze({5825:5826,5829:5830,8428:8432,8429:8433,8431:8435,9213:9214,10517:10518,13479:13480});
  function connect(bundle,numeric,input,old,skillNames){
   bundle=numeric.chargedBundle?numeric.chargedBundle(bundle,{...(input.combatTrialSource?.inputs||{}),...input}):bundle;
   // Same declared starting conditions as the combat-trial UI, not guessed coefficients.
   const params=structuredClone({skill:100,magic:100,world:0,seed:10,targetDefense:100,resistance:50,targetAmplificationAllowed:true,...(input.combatTrialSource?.inputs||{}),...input});
   if(params.targetAmplificationAllowed==='yes'||params.targetAmplificationAllowed==='no')params.targetAmplificationAllowed=params.targetAmplificationAllowed==='yes';delete params.combatTrialSource;
   const result=numeric.evaluate(bundle,params,skillNames);
+  // Keep the numerical result, not the equipment list, in the cast snapshot.
+  delete params.equipmentBuffRows;
   const output={...old},values=[],pending=[],seen=new Set(),applied=[],fields=new Map(),skillEffects=[],childIds=new Set(),estimatedFields=new Set(),timeNames=new Map([bundle.row.definition,...bundle.row.dependencies||[]].filter(Boolean).map(d=>[d.id,d.name]));
   const rootId=bundle.row.internalId,fieldMath=formulaDefinitions.create(skillNames);
   for(const e of result.effects)if(e.definitionId===rootId&&e.supported!==true&&[41,147].includes(e.kind)){const raw=bundle.row.definition.effects.find(q=>q.index===e.index);if(raw)for(const field of fieldMath.effectFields(raw))delete output[field];}
@@ -30,7 +33,8 @@
       fields.set(field,(fields.get(field)||0)+e.value);
       applied.push(e.id);
     }
-    if(canApply && rootId===3980 && e.definitionId===rootId && e.kind===47 && e.selector===18 && e.unit==='%'){
+    if(canApply && e.definitionId===rootId && e.kind===47 && e.unit==='%' &&
+       ((rootId===3980 && e.selector===18) || (params.buffReflectionOnly===true && e.buffReflection?.outcome))){
       fields.set('extraDamageReducePct',e.value);
       applied.push(e.id);
     }
@@ -88,7 +92,7 @@
   }
   // Some reviewed self-casts were unresolved in the generic recipient
   // import. Do not extend this to enemy, pet or on-hit transfers.
-  const self=bundle.row.recipient==='player'||[83,504,1633,3980,5087,10061,13605,9509].includes(rootId)||
+  const self=bundle.row.recipient==='player'||[83,504,1633,3980,5087,9008,10061,13605,9509].includes(rootId)||
     (input.assumeActivation===true&&[1570,14487,1632,347].includes(rootId))||
     (input.singleStrike===true&&[11268,11025,13084].includes(rootId));
   for(const e of result.effects)if(e.definitionId===rootId||!childIds.has(e.definitionId))visit(e,'',e.definitionId===rootId&&self&&!e.conditional);
@@ -113,7 +117,7 @@
   }
   // Only the explicitly selected received state, never the whole dance,
   // contributes. One child snapshot per recipient, irrespective of pulses.
-  const childId=({511:1103,513:1104,509:1101,395:1490})[rootId];
+  const childId=areaChild[rootId]||({511:1103,513:1104,509:1101,395:1490})[rootId];
   if (childId && input.receivedEffect===true) {
     const time=output.catalogNumeric.times.find(t=>t.definitionId===childId);
     const read=index=>{
@@ -127,8 +131,24 @@
       output.extraCritRatePct=read(0);output.extraHit=read(1);
     } else if (childId===1104) output.extraAttackDelay=read(0);
     else if (childId===1101) output.extraMagicDelayPct=(read(0)-1)*100;
-    else {output.extraHit=read(1);output.flatSpeed=read(4);}
+    else if(childId===1490){output.extraHit=read(1);output.flatSpeed=read(4);}
+    else if(childId===13480){output.attackPct=read(0);output.extraHitPct=read(1);output.extraACPct=read(2);}
+    else if(childId===9214){output.magicPct=read(0);output.extraMagicDelayPct=(read(1)-1)*100;}
+    else if(childId===10518){
+      output.extraAttackDelay=read(0);
+      ['hpRegenPerMinute','mpRegenPerMinute','stRegenPerMinute'].forEach((field,i)=>{
+        output[field]=read(i+1);estimatedFields.add(field);
+      });
+      output.catalogNumeric.estimatedFields=[...estimatedFields];
+    }
+    else if(childId===5830){output.extraAvoid=read(0)+read(2);output.extraAttackDelay=read(1);}
+    else if(childId===5826){output.flatMagic=read(0);output.mpRegenPerMinute=read(1);}
+    else if(childId===8432)output.flatMagic=read(0);
+    else if(childId===8433){output.extraAvoid=read(0);output.flatSpeed=read(1);}
+    else if(childId===8435)output.flatAttack=read(0);
     output.durationSeconds=time.seconds;
+    if(areaChild[rootId])output.catalogNumeric.placementSeconds=rootTime?.seconds;
+    output.catalogNumeric.applied=[...new Set(applied)];
     output.catalogNumeric.times=[{...time,conditional:false}];
     output.catalogNumeric.pending=pending.filter(p=>p.id!==(rootId+':'+(rootId===395?1:0)));
     output.clientBuffDefinitionId=String(childId);
@@ -145,6 +165,11 @@
       const relevant=root.MOE_COMBAT_CONDITION_INPUTS.forBundle(bundle,numeric);
       const options=[['World','world','世界条件（0:通常、1:War Age）',0],['Defense','targetDefense','対象防御力',100],['Resistance','resistance','対象の該当属性耐性',50],['Seed','seed','効果量のばらつき指定（標準値10）',10]];
       rule.catalogOptions=rule.catalogOptions||[];
+      if([1,4].includes(bundle.row.definition?.action_type) && !(bundle.row.definition.flags&4096) &&
+          !bundle.row.isAttack && !rule.catalogOptions.some(o=>o.key==='casterEquipment')){
+        rule.catalogOptions.push({key:'casterEquipment',type:'select',label:'詠唱時の装備補正',
+          defaultValue:'own',values:[{value:'own',label:'現在の装備'},{value:'external',label:'外部支援（補正なし）'}]});
+      }
       const stages=numeric.chargeDefinitions?.[bundle.row.internalId];
       if(stages&&!rule.catalogOptions.some(o=>o.key==='chargeStage'))rule.catalogOptions.push({key:'chargeStage',type:'select',label:'チャージ段階',defaultValue:'1',values:stages.map((id,i)=>({value:String(i+1),label:(i+1)+'段階'}))});
       for(const [key,name,label,value]of options)if((basic.has(key)||relevant.has(key))&&!rule.catalogOptions.some(o=>o.key===name))rule.catalogOptions.push({key:name,label,type:'number',defaultValue:value,min:0,step:key==='Seed'||key==='World'?1:'any',...(key==='World'?{max:1}:key==='Seed'?{max:4294967295}:{})});
@@ -196,8 +221,18 @@
    }
    return rule=>prepare(rule,read);
   }
-  for(const rule of catalog){if(!entries.has(rule.wikiPlayerKey))continue;const original=rule.evaluate;rule.evaluate=function(input={}){const old=original.call(this,input),bundle=get(rule);if(!bundle)return {...old,catalogNumericDeferred:true};try{const value=connect(bundle,numeric,input,old,pages.get(entries.get(rule.wikiPlayerKey).page).skillNames);rule.numericRegistrationAvailable=value.catalogNumeric.values.length>0;return value;}catch(error){return {...old,catalogNumericError:'追加の計算条件を戦闘試行αで指定してください。'};}};}
-  root.MOE_BUFF_NUMERIC_REGISTRATION={prepare:rule=>prepare(rule),prepareSequence,ready:rule=>{const entry=entries.get(rule?.wikiPlayerKey);if(!entry)return true;const page=pages.get(entry.page);if(page&&get(rule))configure(rule,page);return !!get(rule);}};
+  const originals=new WeakMap();
+  for(const rule of catalog){if(!entries.has(rule.wikiPlayerKey))continue;const original=rule.evaluate;originals.set(rule,original);rule.evaluate=function(input={}){const old=original.call(this,input),bundle=get(rule);if(!bundle)return {...old,catalogNumericDeferred:true};try{const value=connect(bundle,numeric,input,old,pages.get(entries.get(rule.wikiPlayerKey).page).skillNames);rule.numericRegistrationAvailable=value.catalogNumeric.values.length>0;return value;}catch(error){return {...old,catalogNumericError:'追加の計算条件を戦闘試行αで指定してください。'};}};}
+  // Capture just this rule's bundle before the two-page cache evicts it.
+  function bindCast(rule){
+    const bundle=get(rule);
+    if(!bundle || ![1,4].includes(bundle.row.definition?.action_type) ||
+       bundle.row.definition.flags&4096 || bundle.row.isAttack)return null;
+    const names=pages.get(entries.get(rule.wikiPlayerKey).page).skillNames;
+    const base=originals.get(rule);
+    return inputs=>connect(bundle,numeric,inputs,base.call(rule,inputs),names);
+  }
+  root.MOE_BUFF_NUMERIC_REGISTRATION={areaChild,bindCast,prepare:rule=>prepare(rule),prepareSequence,ready:rule=>{const entry=entries.get(rule?.wikiPlayerKey);if(!entry)return true;const page=pages.get(entry.page);if(page&&get(rule))configure(rule,page);return !!get(rule);}};
  }
  const api={connect,install};if(common)module.exports=api;else{root.MOE_BUFF_NUMERIC_REGISTRATION_CORE=api;install();}
 })(globalThis);

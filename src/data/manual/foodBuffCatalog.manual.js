@@ -1475,19 +1475,20 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "D1",
     "conflictGroup": "food:D",
     "inputKind": "none",
-    "description": "食べ物D1 / 定番のおいしさ / 攻撃力 +5、キック攻撃力上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物D1 / 定番のおいしさ / 攻撃力+5、キック固定威力用技能+10",
     "effect": {
       "flatAttack": 5.0,
       "extraEffects": [
         {
           "key": "custom",
-          "name": "攻撃力 +5、キック攻撃力上昇",
-          "value": 0,
+          "name": "キック固定威力用技能",
+          "value": 10.0,
+          "unit": "",
           "scope": "display"
         }
       ],
       "stackRule": "food:D1",
-      "note": "食べ物D1 / 定番のおいしさ / 攻撃力 +5、キック攻撃力上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物D1 / 定番のおいしさ / 攻撃力+5、キック固定威力用技能+10"
     }
   },
   {
@@ -1724,19 +1725,20 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "C1",
     "conflictGroup": "food:C",
     "inputKind": "none",
-    "description": "食べ物C1 / プルプルほっこり / 防御力 +5、キック攻撃力上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物C1 / プルプルほっこり / 防御力+5、キック固定威力用技能+5",
     "effect": {
       "extraAC": 5.0,
       "extraEffects": [
         {
           "key": "custom",
-          "name": "防御力 +5、キック攻撃力上昇",
-          "value": 0,
+          "name": "キック固定威力用技能",
+          "value": 5.0,
+          "unit": "",
           "scope": "display"
         }
       ],
       "stackRule": "food:C1",
-      "note": "食べ物C1 / プルプルほっこり / 防御力 +5、キック攻撃力上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物C1 / プルプルほっこり / 防御力+5、キック固定威力用技能+5"
     }
   },
   {
@@ -2836,26 +2838,14 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "D2",
     "conflictGroup": "food:D",
     "inputKind": "none",
-    "description": "食べ物D2 / ストロベリー マジック / 魔力 +5、MMP +20、移動速度上昇 / MMP +20、魔力 +5、移動速度上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物D2 / ストロベリー マジック / 魔力+5、最大MP+20、移動速度+3",
     "effect": {
       "flatMagic": 5.0,
       "extraMP": 20.0,
-      "extraEffects": [
-        {
-          "key": "custom",
-          "name": "魔力 +5、MMP +20、移動速度上昇",
-          "value": 0,
-          "scope": "display"
-        },
-        {
-          "key": "custom",
-          "name": "MMP +20、魔力 +5、移動速度上昇",
-          "value": 0,
-          "scope": "display"
-        }
-      ],
+      "extraEffects": [],
       "stackRule": "food:D2",
-      "note": "食べ物D2 / ストロベリー マジック / 魔力 +5、MMP +20、移動速度上昇 / MMP +20、魔力 +5、移動速度上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物D2 / ストロベリー マジック / 魔力+5、最大MP+20、移動速度+3",
+      "flatSpeed": 3.0
     }
   },
   {
@@ -3612,19 +3602,13 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "C2",
     "conflictGroup": "food:C",
     "inputKind": "none",
-    "description": "食べ物C2 / 麺に絡まるコクのあるソース / MHP +20、詠唱速度上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物C2 / 麺に絡まるコクのあるソース / 最大HP+20、魔法ディレイ−5%",
     "effect": {
       "extraHP": 20.0,
-      "extraEffects": [
-        {
-          "key": "custom",
-          "name": "MHP +20、詠唱速度上昇",
-          "value": 0,
-          "scope": "display"
-        }
-      ],
+      "extraEffects": [],
       "stackRule": "food:C2",
-      "note": "食べ物C2 / 麺に絡まるコクのあるソース / MHP +20、詠唱速度上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物C2 / 麺に絡まるコクのあるソース / 最大HP+20、魔法ディレイ−5%",
+      "extraMagicDelayPct": -5.0
     }
   },
   {
@@ -3634,19 +3618,13 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "C2",
     "conflictGroup": "food:C",
     "inputKind": "none",
-    "description": "食べ物C2 / 麺に絡まるコクのあるソース / MHP +20、詠唱速度上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物C2 / 麺に絡まるコクのあるソース / 最大HP+20、魔法ディレイ−5%",
     "effect": {
       "extraHP": 20.0,
-      "extraEffects": [
-        {
-          "key": "custom",
-          "name": "MHP +20、詠唱速度上昇",
-          "value": 0,
-          "scope": "display"
-        }
-      ],
+      "extraEffects": [],
       "stackRule": "food:C2",
-      "note": "食べ物C2 / 麺に絡まるコクのあるソース / MHP +20、詠唱速度上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物C2 / 麺に絡まるコクのあるソース / 最大HP+20、魔法ディレイ−5%",
+      "extraMagicDelayPct": -5.0
     }
   },
   {
@@ -3909,19 +3887,13 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "D2",
     "conflictGroup": "food:D",
     "inputKind": "none",
-    "description": "食べ物D2 / 粘りのある粋な心 / MMP +20、詠唱速度上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物D2 / 粘りのある粋な心 / 最大MP+20、魔法ディレイ−5%",
     "effect": {
       "extraMP": 20.0,
-      "extraEffects": [
-        {
-          "key": "custom",
-          "name": "MMP +20、詠唱速度上昇",
-          "value": 0,
-          "scope": "display"
-        }
-      ],
+      "extraEffects": [],
       "stackRule": "food:D2",
-      "note": "食べ物D2 / 粘りのある粋な心 / MMP +20、詠唱速度上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物D2 / 粘りのある粋な心 / 最大MP+20、魔法ディレイ−5%",
+      "extraMagicDelayPct": -5.0
     }
   },
   {
@@ -5106,18 +5078,19 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "D1",
     "conflictGroup": "food:D",
     "inputKind": "none",
-    "description": "食べ物D1 / 口の中で味わう力強さ / こんぼうテクニックのディレイ短縮 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物D1 / 口の中で味わう力強さ / こんぼうディレイ−15%",
     "effect": {
       "extraEffects": [
         {
-          "key": "custom",
-          "name": "こんぼうテクニックのディレイ短縮",
-          "value": 0,
+          "key": "attackDelayB",
+          "name": "こんぼう",
+          "value": 15.0,
+          "unit": "%",
           "scope": "display"
         }
       ],
       "stackRule": "food:D1",
-      "note": "食べ物D1 / 口の中で味わう力強さ / こんぼうテクニックのディレイ短縮 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物D1 / 口の中で味わう力強さ / こんぼうディレイ−15%"
     }
   },
   {
@@ -5394,18 +5367,26 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "C1",
     "conflictGroup": "food:C",
     "inputKind": "none",
-    "description": "食べ物C1 / テリヤキパワー / キック攻撃力上昇、キック命中率上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物C1 / テリヤキパワー / キック命中用技能+5、キック固定威力用技能+5",
     "effect": {
       "extraEffects": [
         {
           "key": "custom",
-          "name": "キック攻撃力上昇、キック命中率上昇",
-          "value": 0,
+          "name": "キック命中用技能",
+          "value": 5.0,
+          "unit": "",
+          "scope": "display"
+        },
+        {
+          "key": "custom",
+          "name": "キック固定威力用技能",
+          "value": 5.0,
+          "unit": "",
           "scope": "display"
         }
       ],
       "stackRule": "food:C1",
-      "note": "食べ物C1 / テリヤキパワー / キック攻撃力上昇、キック命中率上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物C1 / テリヤキパワー / キック命中用技能+5、キック固定威力用技能+5"
     }
   },
   {
@@ -5415,18 +5396,19 @@ window.MOE_FOOD_BUFF_CATALOG = [
     "foodGroup": "D1",
     "conflictGroup": "food:D",
     "inputKind": "none",
-    "description": "食べ物D1 / あっさりチキン / キック命中率大幅上昇 / 数値未確定・特殊効果は表示のみ",
+    "description": "食べ物D1 / あっさりチキン / キック命中用技能+15",
     "effect": {
       "extraEffects": [
         {
           "key": "custom",
-          "name": "キック命中率大幅上昇",
-          "value": 0,
+          "name": "キック命中用技能",
+          "value": 15.0,
+          "unit": "",
           "scope": "display"
         }
       ],
       "stackRule": "food:D1",
-      "note": "食べ物D1 / あっさりチキン / キック命中率大幅上昇 / 数値未確定・特殊効果は表示のみ"
+      "note": "食べ物D1 / あっさりチキン / キック命中用技能+15"
     }
   },
   {

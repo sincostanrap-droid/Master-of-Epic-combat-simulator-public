@@ -159,6 +159,7 @@ MoE固有の主な仮定:
       <label id="manualTechniqueMultiplierRow" hidden>テクニック倍率<input id="techMultiplier" type="number" step="0.0001" value="1.0000"></label>
       <label class="stackControl">対象の比較条件<select id="targetPreset"><option value="">手入力</option></select></label>
       <p class="small selectHelp">AC・回避を指定した比較用の条件です。対象に合わせて調整してください。</p>
+      <label>装備Buffの時間帯<select id="equipmentBuffPeriod"><option value="">未指定（限定効果なし）</option><option value="day">昼 04:00～21:59</option><option value="night">夜 22:00～03:59</option></select></label>
       <label>対象AC<input id="targetAC" type="number" step="0.1" value="0"></label>
       <label>対象回避<input id="targetEvasion" type="number" step="0.1" value="0"></label>
 
@@ -1739,7 +1740,7 @@ MoE固有の主な仮定:
               <label>技・魔法など<select id="coTech"><option value="all">全候補（理論値）</option><option value="own">必要スキル達成分</option></select></label>
               <label>最低効果時間（秒）<input id="coDuration" type="number" min="0" step="any" value="0" required></label>
             </div>
-            <label class="coCheck"><input id="coReceived" type="checkbox">ダンス受理直後・しゃがみ撃ち・特殊銃の発動中を含める</label>
+            <label class="coCheck"><input id="coReceived" type="checkbox">ダンス・設置技の受理直後、しゃがみ撃ち、特殊銃の発動中を含める</label>
             <p class="coNote">ダンス支援は他者から受けた1回分。しゃがみ撃ちは銃器使用中に限り、ジャンプ・武器換装なし。更新込みDPSでは開始時のみ対応します。</p>
             <label class="coCheck"><input id="coSingleStrike" type="checkbox">一撃限定の効果・バニッシュ クラウドを含める（連続DPSでは無効）</label>
             <label class="coCheck"><input id="coStrictGear" type="checkbox">発動に必要な装備を構成に残す</label>
@@ -1803,11 +1804,11 @@ MoE固有の主な仮定:
 </section>
 
 <script src="./src/domain/petParty.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/domain/attackDpsState.js?v=20261221-beam8" defer></script>
+<script src="./src/domain/attackDpsState.js?v=20261222-buff3" defer></script>
 <script src="./src/calc/sustainedAttack.js?v=20261118" defer></script>
 <script src="./src/domain/targetPresets.js?v=20261007-virtual" defer></script>
-<script src="./src/ui/attackDpsResult.js?v=20261118-sustained-search" defer></script>
-<script src="./src/ui/attackDpsControls.js?v=20261118-sustained-search" defer></script>
+<script src="./src/ui/attackDpsResult.js?v=20261222-buff3" defer></script>
+<script src="./src/ui/attackDpsControls.js?v=20261222-buff3" defer></script>
 <script src="./src/ui/appVersionBadge.js?v=20261018-public-ux" defer></script>
 <script src="./src/ui/mainTabs.js?v=20261221-alpha" defer></script>
 <script src="./src/ui/combatLogTab.js?v=20261018-skill-log-precision" defer></script>
@@ -1826,6 +1827,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/clientSkillInputReference.js?v=20261008-effect-calculation" defer></script>
 <script src="./src/calc/clientPhysicalTechniqueReference.js?v=20261016-gaps30-complete" defer></script>
 <script src="./src/calc/clientMagicReference.js?v=20261008-effect-calculation" defer></script>
+<script src="src/calc/effectTiming.js?v=20261008-effect-calculation"></script>
 <script src="./src/calc/additionalTechniqueDamage.js?v=20261009-weapon-procs" defer></script>
 <script src="./src/calc/attackFollowups.js?v=20261009-normal-attack-followups" defer></script>
 <script src="./src/ui/attackFollowupResult.js?v=20261018-display-precision" defer></script>
@@ -1840,10 +1842,10 @@ MoE固有の主な仮定:
 <script src="./src/data/generated/catalogUpdate20261201.generated.js?v=20261201" defer></script>
 <script src="./src/data/generated/catalogUpdate20261211.generated.js?v=20261211" defer></script>
 <script src="./src/data/generated/catalogUpdate20261216.generated.js?v=20261216" defer></script>
-<script src="./src/calc/equipmentBuffNumerics.js?v=20261222-buff2" defer></script>
+<script src="./src/calc/equipmentBuffNumerics.js?v=20261222-buff3" defer></script>
 <script src="./src/calc/techniqueDamage.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/attackTechniqueControls.js?v=20261018-final-display" defer></script>
-<script src="./src/calc/core.js?v=20261221-beam8" defer></script>
+<script src="./src/calc/core.js?v=20261222-buff3" defer></script>
 <script src="./src/calc/clientNativeBuffSlotReference.js?v=20261010-combat2" defer></script>
 <script src="./src/calc/clientStatCacheReference.js?v=20261011-numerics" defer></script>
 <script src="./src/calc/clientNativeBaseConversionReference.js?v=20261011-numerics" defer></script>
@@ -1854,8 +1856,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/combatEffectLifecycle.js?v=20261012-skill-range" defer></script>
 <script src="./src/data/skillSimKnowledge.js?v=1.22.4" defer></script>
 <script src="src/data/manual/reviewedBuffCatalog.manual.js?v=20261222-buff2"></script>
-<script src="src/data/manual/foodBuffCatalog.manual.js"></script>
-<script src="src/calc/effectTiming.js?v=20261008-effect-calculation"></script>
+<script src="src/data/manual/foodBuffCatalog.manual.js?v=20261222-buff3"></script>
 <script src="src/calc/combatEffectFormulas.js?v=20261011-catalog-engine"></script>
 <script src="src/data/generated/combatSkillNames.generated.js?v=20261011-catalog-engine"></script>
 <script src="src/calc/combatResourceFormula.js?v=20261017-gaps51-trap-level-input"></script>
@@ -1890,7 +1891,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/petBuffFormulas.js?v=20261102-pet-formulas" defer></script>
 <script src="./src/domain/petBuffCatalog.js?v=20261103-pet-gremlin" defer></script>
 <script src="./src/ui/petBuffCatalog.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/main.js?v=20261222-buff2" defer></script>
+<script src="./src/main.js?v=20261222-buff3" defer></script>
 <script src="./src/ui/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine" defer></script>
@@ -1954,7 +1955,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/combatCalculationScope.js?v=20261020-raid" defer></script>
 <script src="./src/data/generated/combatCatalogFilters.generated.js?v=20261211" defer></script>
 <script src="./src/ui/combatConditionInputs.js?v=20261117-combat" defer></script>
-<script src="./src/calc/buffNumericRegistration.js?v=20261222-buff2" defer></script>
+<script src="./src/calc/buffNumericRegistration.js?v=20261222-buff3" defer></script>
 <script src="./src/ui/combatCatalogTrial.js?v=20261201" defer></script>
 <script src="./src/ui/buildAnalysis.js?v=20261102-selection-fix" defer></script>
 <script src="./src/ui/showcaseSkillPlusTotals.js?v=20261018-display-precision" defer></script>
@@ -1962,6 +1963,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261222-pages1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261222-buff3" defer></script>
 </body>
 </html>

@@ -107,12 +107,13 @@ function attackDpsAddDelayPctSource(bucket, kind, name, value, note="") {
   bucket.pctSources.push({kind, name: name || kind, value: n, note});
 }
 
-function collectAttackDpsDelaySources(st=state) {
+function collectAttackDpsDelaySources(st=state,world=st?.equipmentBuffWorld ?? st?.world ?? 0) {
   const baseState = st || state || {};
   const normalizedEquipment = normalizeEquipmentRows(baseState.equipment);
   let buffState = clone(baseState);
   if (typeof expandSkillSimMasteryBuffState === "function") buffState = expandSkillSimMasteryBuffState(buffState);
   if (typeof expandEquipmentBuffState === "function") buffState = expandEquipmentBuffState(buffState);
+  if(+world===1)buffState=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.gate(buffState,1)||buffState;
   if (typeof applyBuffGroupRules === "function") buffState = applyBuffGroupRules(buffState);
   return collectAttackDpsDelaySourcesPrepared(normalizedEquipment, buffState);
 }
@@ -136,7 +137,15 @@ function collectAttackDpsDelaySourcesPrepared(normalizedEquipment, resolvedBuffS
       const isEquipBuff = /^装備由来[:：]/.test(r.note || "") || /装備Buff$/.test(r.name || "");
       const kind = isEquipBuff ? "装備Buff" : "Buff";
       attackDpsAddDelaySource(bucket, kind, r.name || kind, r.extraAttackDelay, r.note || "");
-      if (!["バーサーク", "バーサーク オール"].includes(String(r.name || "").trim()))
+      // Known percentage stat changes operate on the current reuse stat,
+      // in active slot order. They are not a separate weapon multiplier.
+      if ([11837,13953,14015].includes(+r.clientBuffDefinitionId) && +r.extraAttackDelayPct) {
+        const current=Math.fround(100+bucket.total);
+        const delta=Math.fround(Math.fround(+r.extraAttackDelayPct)*Math.fround(.01)*current);
+        const next=Math.fround(current+delta);
+        attackDpsAddDelaySource(bucket,kind,r.name||kind,next-100-bucket.total,
+          '再使用能力値 '+current+' に '+r.extraAttackDelayPct+'%');
+      } else if (!["バーサーク", "バーサーク オール"].includes(String(r.name || "").trim()))
         attackDpsAddDelayPctSource(bucket, kind, r.name || kind, r.extraAttackDelayPct, "攻撃ディレイ%はDPS枠には未反映");
     });
 
@@ -174,7 +183,7 @@ function calculateAttackDps({
     : (+cfg.equipmentBuffDelay || 0);
   const equipBuffCapped = Math.max(-60, equipBuffRaw);
   if (equipBuffRaw < -60) warnings.push("装備+攻撃ディレイBuff枠は -60 に丸めています。");
-  if (cfg.equipmentBuffDelaySource === "auto" && delayAuto.pctSources.length) warnings.push("攻撃ディレイ% は現状DPS自動枠に未反映です。MoEの短縮値は通常『攻撃ディレイ -X』として登録してください。");
+  if (cfg.equipmentBuffDelaySource === "auto" && delayAuto.pctSources.length) warnings.push("種類が未確定の攻撃ディレイ%はDPSの自動計算に含めていません。");
 
   const shorteningSkills = category === 1 ? ["素手"] : weapon && typeof optimizerWeaponSkillNames === "function"
     ? optimizerWeaponSkillNames(weapon) : (weapon?.weaponReq || []).map(r=>r.name);

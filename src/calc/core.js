@@ -26,7 +26,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     preparedEvaluation?.equipmentBuffCompositeOnly === true);
   st = globalThis.MOE_TECHNIQUE_DAMAGE?.splitSpeciesBuffEffects(st,compositeHasEffect) || st;
   // An effect disabled in this world cannot suppress another valid Buff.
-  st = globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.gate(st, inputs.equipmentBuffWorld ?? 0) || st;
+  st = globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.gate(st, inputs.equipmentBuffWorld ?? 0,inputs.equipmentBuffPeriod) || st;
   st = applyBuffGroupRules(st,catalog);
   if(inputs.timedBuffScenario)st=globalThis.MOE_TIMED_BUFF_COMBAT.project(st,inputs.timedBuffScenario);
   if(inputs.combatCatalogScenario){
@@ -268,6 +268,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     .filter(row=>row.enabled&&!row.excluded&&(globalThis.MOE_WIKI_PLAYER_EFFECTS?.blocksCombat?.(row)??globalThis.MOE_WIKI_PLAYER_EFFECTS?.incomplete(row)??unsupportedBuffIds.has(row.catalogRuleId))).map(row=>row.name);
 
   return {
+    ...(inputs.equipmentBuffWorld===1?{equipmentBuffWorld:1}:{}),
     ...(unsupportedBuffs.length?{unsupportedBuffs}:{}),
     skillPlusTotals, attackDelayBSources, totalStats, statBeforeLimits, effectiveStatIncreases, magicToHitConversion, movementRates,
     orderedStatSteps:ordered.steps, ammoPerformance, effectiveDamage,

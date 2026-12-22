@@ -3902,7 +3902,8 @@ function expandSkillSimMasteryBuffState(st) {
   const rows = skillSimMasteryBuffRows(st, masteries);
   st.other = (Array.isArray(st.other) ? st.other : []).filter(b => b.source !== "skillSimMastery").concat(rows);
   st.composite = (Array.isArray(st.composite) ? st.composite : []).filter(b => b.catalogSource !== "skillSimMastery")
-    .concat(masteries.map(m => ({...clone(m.effect), name:`マスタリー: ${m.name}`,
+    .concat(masteries.map(m => ({...clone(m.effect),
+      ...(m.id==='mastery-alc'?{extraMagicDelayPct:-5}:{}), name:`マスタリー: ${m.name}`,
       enabled:true, fixed:true, slot:false, catalogSource:"skillSimMastery", catalogRuleId:m.id})));
   return st;
 }
@@ -6555,6 +6556,7 @@ function equipmentBuffHasEffect(r) {
   r = resolveEquipmentBuffRow(r);
   const recovery = equipmentBuffRecoveryValues(r);
   return !!(
+    globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.hasPeriod?.(r.equipBuffTechnicId) ||
     +r.equipBuffAttackPct || +r.equipBuffMagicPct || +r.equipBuffSpeedPct ||
     +r.equipBuffFlatAttack || +r.equipBuffFlatMagic || +r.equipBuffFlatSpeed ||
     +r.equipBuffConvMagicRate || +r.equipBuffConvMagicSpeedRate || +r.equipBuffConvSpeedRate || +r.equipBuffDmgPct ||
@@ -7271,6 +7273,7 @@ function activeBuffGroupTags(row) {
   const id=Number(row.clientBuffDefinitionId || source?.internalId);
   const group=source?.definition?.group;
   const add=tag=>{if (!tags.includes(tag)) tags.push(tag);};
+  const native=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.nativeGroup?.(row);
   const shared=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.sharedGroup?.(id,group);
   if (shared) add('client-group:'+shared);
   if (group===131 || id===2429) add('battle:attack-enhancement');
@@ -7279,6 +7282,7 @@ function activeBuffGroupTags(row) {
   if (group===132 || [132,133,416,2852,2915,5253].includes(id)) add('blade:shared-132');
   if ([504,1104,6210,10518].includes(id)) add('attack-delay:wild-roar');
   if ([1103,1398,1399,9000,9276,9604,12336].includes(id)) add('critical:B2');
+  if (native) add('client-group:'+native[0]);
   return tags;
 }
 function buffGroupName(row) {
@@ -7459,8 +7463,22 @@ function resolveAllBuffRowsForGroups(st, catalog=null) {
   ].filter(Boolean).map(group => group.toLowerCase())));
   const accepted = new Map();
   const suppressed = new Set();
-  [...candidates].sort((a, b) => b._groupScore - a._groupScore || a._groupOrder - b._groupOrder)
-    .forEach(candidate => {
+  // Preserve the ordering of unrelated conflicts. Within each shared
+  // group the saved strength wins, regardless of source or stat score.
+  const ordered=[...candidates].sort((a,b)=>b._groupScore-a._groupScore || a._groupOrder-b._groupOrder);
+  const positions=new Map();
+  ordered.forEach((candidate,index)=>{
+    const rule=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.nativeGroup?.(candidate.row);
+    if(!rule)return;
+    if(!positions.has(rule[0]))positions.set(rule[0],[]);
+    positions.get(rule[0]).push({candidate,index,strength:rule[1]});
+  });
+  for(const group of positions.values()){
+    if(group.length<2)continue;
+    const ranked=group.slice().sort((a,b)=>b.strength-a.strength);
+    group.forEach(({index},i)=>{ordered[index]=ranked[i].candidate;});
+  }
+  ordered.forEach(candidate => {
       const groups = groupKeys(candidate);
       if (groups.some(group => accepted.has(group))) {
         suppressed.add(`${candidate.type}:${candidate.idx}`);
@@ -7940,7 +7958,7 @@ function standardCalculationInputs(inputs) {
 function collectInputs() {
   const ids = [
     "raceSelect","raceCoeff","str","spirit","magic","weaponSkill","requiredSkill","weaponReqMode","weaponDamage","weaponWeight",
-    "speed","drunk","targetAC","targetEvasion","targetRace","attackType","heavyFormula","heavyManualMultiplier","techMultiplier",
+    "speed","drunk","equipmentBuffPeriod","targetAC","targetEvasion","targetRace","attackType","heavyFormula","heavyManualMultiplier","techMultiplier",
     "targetResistance","techniqueHpPercent","techniqueRandomPower","techniqueSpecialTarget","rotationTargetProfile","techniqueHitCount",
     "allowCrit","critRate","critMultiplier","atkCap","atkPctMode","finalCap"
   ];
@@ -7956,6 +7974,7 @@ function collectInputs() {
 function setInputs(inputs) {
   ensureAttackTechniqueOptions();
   const src = standardCalculationInputs(inputs);
+  src.equipmentBuffPeriod ??= '';
   src.techniqueHitCount = src.techniqueHitCount ?? '';
   src.rotationTargetProfile = src.rotationTargetProfile ?? '';
   if ((src.spirit === undefined || src.spirit === null || src.spirit === "") && src.magic !== undefined) {
@@ -8664,6 +8683,18 @@ function reviewedBuffCatalogEffectSummary(effect, rule=null) {
 }
 
 let combatBuffCatalogTransfer=null;
+// Evaluate at cast time only. A saved cast remains a snapshot after a gear change.
+function castEquipmentBuffRows(equipment,world=0) {
+  const expanded=expandEquipmentBuffState({equipment,composite:[],post:[],other:[]});
+  const active=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS.gate(expanded,world);
+  return applyBuffGroupRules(active).composite
+    .filter(r=>r.enabled&&!r.excluded&&r.clientBuffDefinitionId)
+    .map(r=>({clientBuffDefinitionId:r.clientBuffDefinitionId}));
+}
+function evaluateReviewedCast(rule,inputs) {
+  if(inputs.casterEquipment!=='own'||inputs.combatTrialSource)return rule.evaluate(inputs);
+  return rule.evaluate({...inputs,equipmentBuffRows:castEquipmentBuffRows(state.equipment,inputs.world)});
+}
 function reviewedBuffCatalogInputs() {
   const inputs = {
     skill:byId("reviewedBuffCatalogSkill")?.value===''?NaN:Number(byId("reviewedBuffCatalogSkill")?.value || 0),
@@ -8680,6 +8711,7 @@ function reviewedBuffCatalogInputs() {
         ? selected : option.defaultValue;
     }
   });
+  if(globalThis.MOE_BUFF_NUMERIC_REGISTRATION?.areaChild?.[rule?.wikiRow?.internalId])inputs.receivedEffect=true;
   if(combatBuffCatalogTransfer?.ruleId===rule?.id){
     for(const [key,value]of Object.entries(combatBuffCatalogTransfer.snapshot.inputs))if(!Object.hasOwn(inputs,key))inputs[key]=structuredClone(value);
     for(const key of ['world','casterElementStrengthPct'])if(!(rule.catalogOptions||[]).some(o=>o.key===key)&&Object.hasOwn(combatBuffCatalogTransfer.snapshot.inputs,key))inputs[key]=combatBuffCatalogTransfer.snapshot.inputs[key];
@@ -8885,12 +8917,13 @@ function renderReviewedBuffCatalogPreview() {
   }
   if(addButton)addButton.disabled=false;
   const inputs = reviewedBuffCatalogInputs();
-  const effect = rule.evaluate(inputs);
+  const effect = evaluateReviewedCast(rule,inputs);
   if(effect.catalogNumericError){if(addButton)addButton.disabled=true;preview.textContent=rule.name+'：'+effect.catalogNumericError;return;}
   preview.innerHTML = `
     <div class="small reviewedBuffCatalogResultLabel">入力条件での計算結果</div>
     <div><b>${escapeHtml(rule.name)}</b> <span class="small mutedText">${escapeHtml(rule.category || "")}</span></div>
     <div class="reviewedBuffGameInfo">${escapeHtml(window.MOE_EFFECT_DISPLAY_TEXT?.info(buffPresentation(rule)?.info) || '説明は登録されていません。')}</div>
+    ${effect.catalogNumeric?.placementSeconds!=null?'<div>設置時間 '+escapeHtml(String(effect.catalogNumeric.placementSeconds))+'秒。以下は効果を受けた直後の1回分です。</div>':''}
     <div class="reviewedBuffCatalogEffect">${escapeHtml(reviewedBuffCatalogEffectSummary({...effect, durationSeconds:undefined},rule))}</div>
     <div class="buffDurationBadge">${escapeHtml(buffDurationText({...effect,catalogRuleId:rule.id,catalogInputs:inputs}))}</div>
   `;
@@ -8906,7 +8939,7 @@ function addReviewedBuffCatalogSelection() {
   if (!rule) return;
   if(globalThis.MOE_BUFF_NUMERIC_REGISTRATION&&!globalThis.MOE_BUFF_NUMERIC_REGISTRATION.ready(rule))return;
   const inputs = reviewedBuffCatalogInputs();
-  const effect = rule.evaluate(inputs);
+  const effect = evaluateReviewedCast(rule,inputs);
   if(effect.catalogNumericError||effect.catalogNumericDeferred)return;
   const row = {
     ...reviewedBuffCatalogDefaultRow(),
@@ -11013,6 +11046,7 @@ const reviewedWeaponReuse=new Map([
   [7731,['弓',10,true]],[8202,['銃器',10,true]],[8631,['銃器',12,false]],
   [8693,['刀剣',15,true]],[9597,['弓',12,true]],[9603,['投げ',12,true]],
   [9605,['刀剣',15,true]],[10387,['刀剣',15,true]],[11408,['刀剣',15,true]],
+  [11839,['槍',15,true]],[12622,['槍',15,true]],[12937,['槍',15,true]],
   [11461,['弓',15,true]],[11837,['刀剣',15,true]],[12334,['銃器',10,true]]
 ]);
 function attackDelayBSourcesFromResolvedState(st) {
@@ -12324,7 +12358,7 @@ function ensureOptimizerWorker() {
   }
 
   try {
-    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-catalog-20261222-buff2`);
+    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-catalog-20261222-buff3`);
   } catch (e) {
     optimizerWorker = null;
     const status = byId("optimizerStatus");

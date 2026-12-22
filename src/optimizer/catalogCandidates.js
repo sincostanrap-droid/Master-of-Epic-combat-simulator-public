@@ -87,12 +87,12 @@
     }
     return {effects,groups:groupKeys(row),cost:row.slot===false?0:1};
   }
-  function equipmentHint(row) {
+  function equipmentHint(row,s={}) {
     const body = values(row,false);
     const innate=MOE_TECHNIQUE_DAMAGE.weaponSpecial(row,'');
     if (innate?.selected && innate.supported) body['innate:'+innate.target]=.2;
     const b = row.equipBuffEnabled ? equipmentBuffToCompositeRow(row) : null;
-    const hint = b?.enabled ? buffHint(b) : null;
+    const hint = b?.enabled ? buffHint(MOE_EQUIPMENT_BUFF_NUMERICS.periodRow(b,s.period,s.world)) : null;
     const bonus = hint && (compositeHasEffect(b) || Object.keys(hint.effects).length) ? hint : null;
     return {body,bonus,hard:optimizerEquipmentConflictKeys(row)};
   }
@@ -112,7 +112,7 @@
     update(items.map(r=>[idOf(r),r.slot,r.armorClass,r.technicId,r.addStatuses,r.extraStats,r.equipBuff,r.buffRefs]));
     update(buffCatalogItems());
     for (const k of OPTIMIZER_RUNTIME_DATA_KEYS) if (k!=='MOE_SKILL_SIM_KNOWLEDGE') update(g[k]??null);
-    return 'v9-'+(sum>>>0);
+    return 'v11-'+(sum>>>0);
   }
   function buildIndex() {
     return {revision:revision(),entries:items.map(item=>{
@@ -166,7 +166,8 @@
       if (s.weapon && isWeapon && !weaponSkills.includes(s.weapon)) return reject('武器種が一致しません。');
       const cached = row;
       const weaponInfo = row || item;
-      const hint = row ? equipmentHint(row) : getHint(item);
+      const hint = row ? equipmentHint(row,s) : MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId)
+        ? equipmentHint(toRow(item,s,slots[i]),s) : getHint(item);
       const base = {...hint.body};
       if (!row && item.category!=='weapon' && (s.quality==='HG_MG' || s.enhancement)) {
         base.ac=(base.ac||0)+catalogItemWithQuality(item,s.quality,s.enhancement).armorClass-(+item.armorClass||0);
@@ -287,7 +288,8 @@
     if (actionRestriction(id,s)) return null;
     if (oneHit && (!s.singleStrike || s.dps)) return null;
     if (id===14390 && !s.magicAction || id===10061 && s.magicAction) return null;
-    if (id===1570 && !s.receivedEffects) return null;
+    const area=globalThis.MOE_BUFF_NUMERIC_REGISTRATION?.areaChild?.[id];
+    if ((id===1570||area) && !s.receivedEffects) return null;
     if (wiki?.isAttack || rule.wikiTimeStatus?.kind==='instant' || wiki?.recipient==='other' ||
         (wiki && !wiki.prior && wiki.recipient!=='player' && !oneHit && !reviewedSelf.has(id))) return null;
     const child=({511:'ダンス',513:'ダンス',509:'ダンス',395:'銃器'})[wiki?.internalId];
@@ -300,6 +302,7 @@
     const skill=own ? +st.skillSim.skills[skillName] : s.casterSkill;
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
     const input={skill:skill||0,magic:s.casterMagic};
+    if (area) input.receivedEffect=true;
     if (oneHit) input.singleStrike=true;
     if ([1570,14487,1632,347].includes(id)) input.assumeActivation=true;
     if (id===9509) input.targetCategoryMatched=true;
@@ -314,6 +317,7 @@
     for (const option of rule.catalogOptions || []) {
       if (option.defaultValue!=null) input[option.key]=option.defaultValue;
     }
+    if(input.casterEquipment)input.casterEquipment=own?'own':'external';
     if (id===11775) input.chargeStage=s.boostStage||1;
     if (id===3745) input.chargeStage=s.manaStage||1;
     if (s.world===1) input.world=1;
@@ -350,7 +354,7 @@
       }
       if (s.dps && rows.some(optimizerOneHitBuff))
         return reject('一撃限定の効果は連続DPSに使用できません。');
-      if (s.minDuration>0 && timed.some(d=>!(d>=s.minDuration))) return reject('効果時間が不足または不明です。');
+      if (s.minDuration>0 && !selfCasts.has(rows[0]) && timed.some(d=>!(d>=s.minDuration))) return reject('効果時間が不足または不明です。');
       if (!indexes && timed.some(d=>d===0)) return reject('即時効果です。');
       const incomplete=rows.some(r=>MOE_WIKI_PLAYER_EFFECTS.incomplete(r));
       if (incomplete) stats.incomplete++;
@@ -423,6 +427,10 @@
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
       if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
           !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
+      if(s.tech==='own' && !isFood(rule) && !inputs.receivedEffect){
+        const evaluate=numeric.bindCast?.(rule);
+        if(evaluate)selfCasts.set(row,{evaluate});
+      }
       add('rule:'+rule.id,[row],isFood(rule)?'food':'tech',null,false);
     }
     for (const pet of MOE_PET_BUFF_CATALOG.catalogs) {
@@ -436,9 +444,27 @@
     units.forEach((u,i)=>{u.order=i;});
     return {units,stats};
   }
+  const selfCasts=new WeakMap();
+  function castUnits(units,equipment,world){
+    if(!units.some(u=>selfCasts.has(u.rows[0])))return units;
+    const equipmentBuffRows=castEquipmentBuffRows(equipment,world);
+    const {skills,elements}=MOE_EQUIPMENT_BUFF_NUMERICS.collect(equipmentBuffRows,world);
+    if(!Object.keys(skills).length&&!Object.keys(elements).length)return units;
+    const key=JSON.stringify([skills,elements]);
+    return units.map(unit=>{
+      const row=unit.rows[0],cast=selfCasts.get(row);
+      if(!cast)return unit;
+      if(cast.key===key)return cast.last;
+      const effect=cast.evaluate({...row.catalogInputs,equipmentBuffRows});
+      const next={...row,...effect};
+      const updated={...unit,rows:[next],info:null,timed:[buffDurationSeconds(next)],bonuses:[buffHint(next)]};
+      cast.key=key;cast.last=updated;
+      return updated;
+    });
+  }
   function materialize(entry,settings) {
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

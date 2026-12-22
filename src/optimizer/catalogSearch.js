@@ -24,6 +24,7 @@
       if (!Number.isInteger(s[key]) || s[key]<1 || s[key]>max) throw Error('チャージ段階を確認してください。');
     }
     s.world=+inputs.equipmentBuffWorld||0;
+    s.period=inputs.equipmentBuffPeriod||'';
     if (s.dps) {
       if (inputs.attackType && inputs.attackType!=='attack') throw Error('DPS比較では計算タブの攻撃の種類を「アタック」にしてください。');
       s.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:s.critical,sustainMinutes:s.minutes,
@@ -201,10 +202,11 @@
     const equipment=selected.map(e=>C.materialize(e,s));
     // One registered pet can have effects separated by other registered
     // rows. Restore the original order, including ties between refreshes.
-    const ordered=buffs.slice().sort((a,b)=>a.order-b.order);
+    const casts=s.tech==='own'?C.castUnits(buffs,equipment,s.world):buffs;
+    const ordered=casts.slice().sort((a,b)=>a.order-b.order);
     const composite=ordered.flatMap(u=>u.rows.map((row,i)=>({row,index:u.indexes?.[i]??Infinity})))
       .sort((a,b)=>a.index-b.index).map(e=>e.row);
-    return {...st,equipment,composite};
+    return {active:{...st,equipment,composite},casts};
   }
   function equipmentInfo(row) {
     const effects=[extraStatsEffectText(row,'base'),equipmentEffectText(row)].flatMap(t=>t.split(' / ')).filter(Boolean);
@@ -217,7 +219,9 @@
   }
   function present(result,s) {
     if (!result) return null;
-    const {gear,buffs,stats,missing,reasons,suppressed,warnings}=result;
+    const {gear,stats,missing,reasons,suppressed,warnings}=result;
+    // Reuse proposal identities during search; expose the actual cast snapshots.
+    const buffs=result.casts||result.buffs;
     const stack=new Map();
     const selected=gear.filter(Boolean).sort((a,b)=>(a.index??Infinity)-(b.index??Infinity));
     for (const e of selected) {
@@ -259,7 +263,7 @@
       const base={};
       addExtraStatsInto(base,r,'base');
       const b=r.equipBuffEnabled && cache.buffRow(r);
-      return (skill?0:dir*(base[prop]||0))+(b?.hasEffect?ceiling(b.copyComposite()):0);
+      return (skill?0:dir*(base[prop]||0))+(b?.hasEffect?ceiling(MOE_EQUIPMENT_BUFF_NUMERICS.periodRow(b.copyComposite(),s.period,s.world)):0);
     };
     const gear=fixedGear.slice(),chosen=fixed.slice(),domains=[];
     let base=expandSkillSimMasteryBuffState({...st,composite:[]}).composite.reduce((n,r)=>n+ceiling(r),0);
@@ -377,13 +381,14 @@
       const key=gear.map(e=>e?.key||'').join(',')+'|'+buffs.map(b=>b.order).sort((a,b)=>a-b).join(',');
       if (seen.has(key)) return;
       seen.add(key);
-      const active=compact(gear,buffs,st,s);
+      const {active,casts}=compact(gear,buffs,st,s);
+      if(s.minDuration>0 && casts.some(u=>u.timed.some(d=>!(d>=s.minDuration))))return;
       const {m,stats,resolved}=official(active,inputs,s,prepare(active.equipment));
       evaluated++;
       const checked=checks(m,stats,resolved,s,active.composite);
       const rank=s.objectives.map(k=>Number.isFinite(value(stats,k))?value(stats,k)*sign(k):-Infinity);
       rank.push(-stats.slots,-buffs.length,-active.equipment.length);
-      const result={key,gear:gear.slice(),buffs:buffs.slice(),rank,stats,raw:m.statBeforeLimits,...checked,warnings:m.unsupportedBuffs || []};
+      const result={key,gear:gear.slice(),buffs:buffs.slice(),casts:casts===buffs?null:casts,rank,stats,raw:m.statBeforeLimits,...checked,warnings:m.unsupportedBuffs || []};
       if (best.length<8 || compare(result,best[best.length-1])<0) {
         best.push(result);
         best.sort(compare);
@@ -417,7 +422,8 @@
       }
       equip(0);
     } else {
-      if (!s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
+      // A self-cast value depends on equipment and has no independent additive bound.
+      if (s.tech!=='own' && !s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
           (Object.hasOwn(flatObjectives,s.objectives[0]) || s.objectives[0].startsWith('skill:')) &&
           !inputs.timedBuffScenario && !inputs.combatCatalogScenario && !s.dps) {
         boundedComplete=boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,

@@ -282,7 +282,7 @@ function copyCurrentToAttackDps() {
     cfg.hitRatePct = metrics.hitRatePct;
     const weapon = selectedWeaponForCalc(state);
     if (weapon && +weapon.weaponAttackInterval > 0) cfg.manualWeaponDelay = +weapon.weaponAttackInterval;
-    const delayAuto = collectAttackDpsDelaySources(state);
+    const delayAuto = collectAttackDpsDelaySources(state,metrics?.equipmentBuffWorld);
     cfg.equipmentBuffDelay = delayAuto.total || 0;
     bindAttackDpsControls();
     renderAttackDpsTab(metrics);
