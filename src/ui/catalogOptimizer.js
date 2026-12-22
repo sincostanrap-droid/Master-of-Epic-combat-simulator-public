@@ -4,6 +4,8 @@
   function resultConfig(snapshot,result) {
     const config=structuredClone({inputs:snapshot.inputs,state:snapshot.state});
     const st=config.state, s=snapshot.settings;
+    if (Number.isFinite(s.targetCrit))config.inputs.targetCritBonusPct=s.targetCrit;
+    if (Number.isFinite(s.targetTaken))config.inputs.targetDamageTakenPct=s.targetTaken;
     if(s.action&&(s.objectives.includes('damage')||s.conditions?.some(c=>c.key==='damage')))config.inputs.attackType=s.action;
     st.equipment=st.equipment.map(r=>({...r,enabled:false}));
     st.composite=st.composite.map(r=>({...r,enabled:false}));
@@ -86,7 +88,7 @@
   const sourceFields=new Map();
   let choices=null, sampleRows=[], source='current', imported=null, importId=0;
   let worker=null, ready=false, pending=null, serial=0, busy=false, initialized=false, timer, runStart, request,
-    found=[], current, active=0, stopTime=0;
+    found=[], current, currentElements, active=0, stopTime=0;
   function metricOptions(goal) {
     const keys=Object.keys(labels).filter(k=>k!=='pets' && (goal || k!=='castEffect') && (goal || !['slots','attackDps','sustainedDps'].includes(k)));
     return keys.map(k=>opt(k,label(k)+(goal ? direction(k)<0?' 最小':' 最大':''))).join('')+
@@ -109,6 +111,7 @@
   function settings() {
     return {
       objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
+      targetCrit:num('TargetCrit'),targetTaken:num('TargetTaken'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
       maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),castLabel:castLabel,ownMagic:num('OwnMagic'),
       completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
@@ -171,7 +174,7 @@
     resetComparison();
   }
   function resetComparison() {
-    request=null;found=[];current=null;
+    request=null;found=[];current=null;currentElements=null;
     find('Coverage').hidden=true;
     text('Status','条件を選んで「構成を探す」を押してください。');
     find('Status').classList.remove('coError');text('Clock','');text('Diagnostics','');
@@ -239,6 +242,9 @@
     find('Quality').disabled=find('Enhancement').disabled=find('MithrilElement').disabled=s.equipment!=='all';
     const goals=[...s.objectives,...s.conditions.map(c=>c.key)];
     find('ActionBox').hidden=!goals.includes('damage');
+    const heavy=goals.includes('damage') && s.action==='heavy';
+    find('Weapon').disabled=heavy;
+    find('TargetDebuffs').hidden=!goals.some(key=>['damage','attackDps','sustainedDps'].includes(key));
     find('CastBox').hidden=!goals.includes('castEffect');
     find('CastQuery').disabled=find('CastBox').hidden;
     const own=['own','mixed'].includes(s.tech), external=['all','mixed'].includes(s.tech);
@@ -262,7 +268,7 @@
     find('PetBoosts').hidden=!goals.includes('petExp');
     if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
-    if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分');
+    if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分'+(heavy?'。こんぼう70・戦闘技術70が必要です':''));
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
     if (s.tech==='all') parts.push('外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
     if (s.tech==='own') parts.push('自己Buffは現在のスキル・付与時の魔力 '+s.ownMagic);
@@ -420,7 +426,8 @@
   function metricGrid(before,after,keys) {
     return '<div class="coMetrics">'+keys.map(k=>{
       const b=stat(before,k), a=stat(after,k);
-      return `<div><span>${esc(label(k))}</span><strong>${after?format(k,a):format(k,b)}</strong>${after ? delta(k,b,a) : ''}</div>`;
+      const small=after && Number.isFinite(b) && Number.isFinite(a) && format(k,a)===format(k,b);
+      return `<div><span>${esc(label(k))}</span><strong>${small?fmt(a,6)+unit(k):after?format(k,a):format(k,b)}</strong>${small?'<span>'+((a-b)>0?'+':'')+fmt(a-b,6)+unit(k)+'</span>':after?delta(k,b,a):''}</div>`;
     }).join('')+'</div>';
   }
   function resting() {
@@ -459,7 +466,7 @@
     const comparisons=found.map(entry=>compareChoices(found[0],entry));
     const selections=found.map((entry,i)=>{
       const description=i===0?'':`<small>1との差　${esc(comparisons[i].text)}</small>`;
-      return `<button type="button" data-index="${i}" aria-pressed="${i===active}">${ok?'候補 '+(i+1):'条件に近い案'}<strong>${format(primary,stat(entry.stats,primary))}</strong>${description}</button>`;
+      return `<button type="button" data-index="${i}" aria-pressed="${i===active}">${ok?'候補 '+(i+1):'条件に近い案'}<strong>${format(primary,stat(entry.stats,primary))}</strong>${delta(primary,stat(current,primary),stat(entry.stats,primary))}<small>Buff枠 ${entry.stats.slots} / ${s.maxSlots}</small>${description}</button>`;
     }).join('');
     const missing=result.missing.map(c=>{
       const near=c.distance<10**-digits(c.key);
@@ -468,8 +475,13 @@
       return `<li>${esc(label(c.key))}　${format(c.key,c.actual)} ／ 条件 ${target}${{gte:'以上',lte:'以下',eq:'と一致'}[c.op]}${Number.isFinite(c.distance)?'（'+distance+(c.actual<c.value?'不足':'超過')+'）':''}</li>`;
     });
     const reasons=missing.concat(result.reasons.map(reason=>'<li>'+esc(reason)+'</li>'));
-    const names=[...new Set([...s.objectives,...s.conditions.map(c=>c.key),...metrics,'shortening','hitRate','speed','cast','pets'])];
-    const head=stat(stats,primary),base=stat(current,primary);
+    const elementKeys=values=>Object.fromEntries(Object.entries(values||{}).map(([code,v])=>['element:'+MOE_EQUIPMENT_BUFF_NUMERICS.elementNames[code]+'属性',v]));
+    const beforeStats={...current,...elementKeys(currentElements)}, afterStats={...stats,...elementKeys(result.elements)};
+    const names=[...new Set([...Object.keys(labels),...Object.keys(beforeStats),...Object.keys(afterStats)])].filter(key=>{
+      if (key==='slots'||key==='castEffect'||(!Object.hasOwn(labels,key)&&!key.startsWith('skill:'))) return false;
+      const a=stat(afterStats,key),b=stat(beforeStats,key);
+      return Number.isFinite(a) && Number.isFinite(b) && Math.abs(a-b)>1e-6;
+    });
     const before=new Map(request.state.equipment.filter(r=>r.enabled&&r.name).map(r=>[r.slot,r.name]));
     const exclude=(kind,index,item)=>{
       const key=item.id?'item:'+item.id:item.key;
@@ -496,12 +508,15 @@
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
     const notes=[];
-    if (s.objectives.includes('castEffect')) notes.push((s.castLabel||'指定Buff')+'　'+fmt(stats.castEffect,1)+'（発動可能と仮定）');
+    if (s.objectives.includes('castEffect') && s.castLabel) notes.push('比較した効果：'+s.castLabel+'（発動可能と仮定）');
     if (Number.isFinite(stats.petExp) && (s.objectives.includes('petExp')||s.conditions.some(c=>c.key==='petExp')))
       notes.push('ペット経験値　装備・BRE '+stats.petOwner.toFixed(2)+'倍 × 一時補正 '+stats.petTemporary.toFixed(2)+'倍 × ペット側 '+stats.petDirect.toFixed(2)+'倍 → '+stats.petRaw.toFixed(2)+'倍'+(stats.petRaw>=20?'（上限到達・評価は20.00倍）':'')+'。表示前の倍率で計算。');
     if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
-    if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps'].includes(k)) && current.crit<100-1e-6)
-      notes.push('比較元はクリ率上昇量が100%未満のため、クリティカル連打でのダメージとDPSを表示していません。');
+    const targetCrit=s.targetCrit??Number(request.inputs.targetCritBonusPct||0);
+    const targetTaken=s.targetTaken??Number(request.inputs.targetDamageTakenPct||0);
+    if(targetCrit>0 || targetTaken>0) notes.push('対象へのデバフ（適用済み前提）：'+[targetCrit>0?'被クリ率 +'+targetCrit+'ポイント（アタックのみ）':'',targetTaken>0?'被ダメージ +'+targetTaken+'%':''].filter(Boolean).join(' ／ '));
+    if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps'].includes(k)) && current.crit+targetCrit<100-1e-6)
+      notes.push('比較元は対象への補正を含めてもクリ率100%に届かないため、クリティカル連打でのダメージとDPSは未表示です。');
     if (result.suppressed.length) notes.push('競合で無効　'+result.suppressed.join('、'));
     if (result.warnings.length) notes.push('一部の効果が未計算　'+result.warnings.join('、'));
     if (removed.length) notes.push('外す装備　'+removed.join('、'));
@@ -511,12 +526,9 @@
       <div class="coRow"><h3>${esc(label(primary))}${direction(primary)<0?'が低い順':'が高い順'}</h3><span class="coBadge ${ok?'':'coNear'}">${ok?'条件達成':'条件未達'}</span></div>
       <div class="coChoices">${selections}</div>
       ${active?'<div class="coDifference"><b>候補1との違い</b>'+comparisons[active].changes.map(line=>'<div>'+esc(line)+'</div>').join('')+'</div>':''}
-      <div class="coFocus"><div><small>現在の${esc(label(primary))}</small><strong>${format(primary,base)}</strong></div>
-        <span aria-hidden="true">→</span><div><small>${ok?'候補 '+(active+1):'参考値'}</small><strong>${format(primary,head)}</strong></div>
-        ${delta(primary,base,head)}
-        <div class="coSlotInfo"><small>Buff枠</small><b>${stats.slots} / ${s.maxSlots}</b></div></div>
+      <p class="coNote">比較元の${esc(label(primary))}：${format(primary,stat(current,primary))}</p>
       ${reasons.length?'<ul class="coReasons">'+reasons.join('')+'</ul>':''}
-      ${metricGrid(current,stats,names)}
+      ${names.length?metricGrid(beforeStats,afterStats,names):'<p class="coNote">追加の変動項目はありません。</p>'}
       <div class="coRow coFooter"><span>差分は検索開始時の構成との比較です。</span>
       ${ok?'<button id="coDownload" type="button">構成JSONを保存</button>':''}</div>
       </section>
@@ -557,7 +569,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-cast-element2',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-target-heavy1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -642,6 +654,7 @@
     }
     if (data.id!==serial || !busy) return;
     if (data.current) current=data.current;
+    if (data.currentElements) currentElements=data.currentElements;
     if (data.type==='progress' && data.counts) startPeer(data);
     if (data.counts) {
       const n=data.counts;
@@ -696,7 +709,7 @@
         throw Error('比較するBuffと効果を選んでください。');
       }
       request=snapshot();
-      found=[];active=0;current=null;
+      found=[];active=0;current=null;currentElements=null;
       find('Coverage').hidden=true;
       find('Stale').hidden=true;find('Status').classList.remove('coError');
       text('Diagnostics','条件を満たした案は探索中にも表示します。');

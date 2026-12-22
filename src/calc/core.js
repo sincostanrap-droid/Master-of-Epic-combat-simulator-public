@@ -161,9 +161,14 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     try { return +(globalThis.MOE_NPC_EFFECT_SLOTS?.getEvasionDelta?.() || 0); }
     catch { return 0; }
   })();
+  const selectedTargetTaken = Math.max(0, Math.min(100, Number(inputs.targetDamageTakenPct)||0));
+  const selectedTargetCrit = Math.max(0, Math.min(100, Number(inputs.targetCritBonusPct)||0))/100;
   const npcDamageTakenMultiplier = (() => {
-    try { return +(globalThis.MOE_NPC_EFFECT_SLOTS?.getDamageTakenMultiplier?.() || 1); }
-    catch { return 1; }
+    try {
+      const existing=+(globalThis.MOE_NPC_EFFECT_SLOTS?.getDamageTakenMultiplier?.() || 1);
+      return selectedTargetTaken>0 ? Math.max(existing,1+selectedTargetTaken/100) : existing;
+    }
+    catch { return 1+selectedTargetTaken/100; }
   })();
   const targetDefenseBeforeScenario = Math.max(0, baseTargetAC + npcAcDelta);
   // Optional, explicit combat trial. Ordinary calculations keep their exact
@@ -215,8 +220,8 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
 
   let criticalRate = 0;
   let critAvg = 1;
-  if (inputs.attackType === "attack" && inputs.allowCrit) {
-    criticalRate = Math.max(0, Math.min(1, parseFloat(inputs.critRate) || 0));
+  if (inputs.attackType === "attack" && (inputs.allowCrit || selectedTargetCrit>0)) {
+    criticalRate = Math.max(0, Math.min(1, (inputs.allowCrit ? parseFloat(inputs.critRate)||0 : 0)+selectedTargetCrit));
     critAvg = 1 + criticalRate * .5;
   }
 

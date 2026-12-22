@@ -136,6 +136,10 @@ MoE固有の主な仮定:
       </label>
       <p class="small selectHelp">必要スキルを満たす技・魔法を選べます。スキル不足になった場合はアタックへ戻ります。装備・習得条件は別途ご確認ください。クリティカル計算はアタックのみ有効です。</p>
       <p id="attackTechniqueDetails" class="small" hidden></p>
+      <details><summary>対象へのデバフ（付与済み）</summary>
+        <label>対象の被クリティカル率上昇（ポイント）<input id="targetCritBonusPct" type="number" min="0" max="100" step="0.1" value="0"></label>
+        <label>対象の被ダメージ上昇（%）<input id="targetDamageTakenPct" type="number" min="0" max="100" step="0.1" value="0"></label>
+      </details>
       <label id="targetResistanceRow" hidden><span id="targetResistanceLabel">対象の耐性</span><input id="targetResistance" type="number" min="0" step="0.1" value="0"></label>
       <label id="techniqueHpRow" hidden>使用者の残りHP（%）<input id="techniqueHpPercent" type="number" min="0" max="100" step="0.1" value="100"></label>
       <label id="techniqueRandomRow" hidden><span id="techniqueRandomLabel">技の変動倍率</span><input id="techniqueRandomPower" type="number" step="0.0001" value=""></label>
@@ -1693,7 +1697,14 @@ MoE固有の主な仮定:
           <section>
             <h3>何を優先するか</h3>
             <label class="coMainGoal">第1目標<select id="coPrimary"></select></label>
-            <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option></select></label>
+            <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option><option value="heavy">ヘビー クラッシュ（武器重量で計算）</option></select></label>
+            <details id="coTargetDebuffs"><summary>対象へのデバフ（任意）</summary>
+              <div class="coPair">
+                <label>対象の被クリティカル率<select id="coTargetCrit"><option value="">比較元の設定</option><option value="0">なし</option><option value="60">フローズン ビーム（+60ポイント）</option><option value="50">スノー ストーム（+50ポイント）</option></select></label>
+                <label>対象の被ダメージ<select id="coTargetTaken"><option value="">比較元の設定</option><option value="0">なし</option><option value="50">アーリー スラスト（+50%）</option><option value="25">冷凍弾（+25%）</option></select></label>
+              </div>
+              <p class="coNote">すでに対象に付与され、持続している前提です。自分のBuff枠は使いません。被クリ率の効果はアタックのみです。</p>
+            </details>
             <div id="coCastBox" hidden>
               <input type="hidden" id="coCast"><input type="hidden" id="coCastMetric">
               <p id="coCastSelection" aria-live="polite">比較するBuffを選んでください。</p>
@@ -1880,7 +1891,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/equipmentBuffNumerics.js?v=20261222-buff3" defer></script>
 <script src="./src/calc/techniqueDamage.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/attackTechniqueControls.js?v=20261018-final-display" defer></script>
-<script src="./src/calc/core.js?v=20261222-buff3" defer></script>
+<script src="./src/calc/core.js?v=20261222-target-heavy1" defer></script>
 <script src="./src/calc/clientNativeBuffSlotReference.js?v=20261010-combat2" defer></script>
 <script src="./src/calc/clientStatCacheReference.js?v=20261011-numerics" defer></script>
 <script src="./src/calc/clientNativeBaseConversionReference.js?v=20261011-numerics" defer></script>
@@ -1926,7 +1937,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/petBuffFormulas.js?v=20261102-pet-formulas" defer></script>
 <script src="./src/domain/petBuffCatalog.js?v=20261103-pet-gremlin" defer></script>
 <script src="./src/ui/petBuffCatalog.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/main.js?v=20261222-buff3" defer></script>
+<script src="./src/main.js?v=20261222-target-heavy1" defer></script>
 <script src="./src/ui/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine" defer></script>
@@ -1998,6 +2009,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261222-cast-element2" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261222-target-heavy1" defer></script>
 </body>
 </html>

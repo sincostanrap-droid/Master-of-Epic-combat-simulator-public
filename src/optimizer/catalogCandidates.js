@@ -62,6 +62,8 @@
   const ammoItemIds=new Map([["wiki-ammo-arrow-8",1189],["wiki-ammo-arrow-19",5119],["wiki-ammo-bullet-4",1489],["wiki-ammo-bullet-5",1490]]);
   function restricted(item){
     const id=Number(item?.officialId||String(item?.catalogId||'').match(/^official-\w+-(\d+)$/)?.[1]);
+    // User-confirmed unavailable; keep normal catalog data intact.
+    if(id===8161)return true;
     if(npcEquipmentIds.has(id)||npcEquipmentIds.has(ammoItemIds.get(item?.catalogId)))return true;
     if((id>=18335&&id<=18347)||(id>=21820&&id<=21824)||(id>=21853&&id<=22014))return true;
     const text=((item?.name||'')+' '+(item?.info||item?.description||'')).normalize('NFKC').replace(/\s/g,'');
@@ -301,6 +303,7 @@
       if (entry.weapon || i===2) {
         base.weapon=+(row || catalogItemWithQuality(item,s.quality,s.enhancement)).weaponDamage || 0;
         base.interval=+weaponInfo.weaponAttackInterval || 0;
+        if(s.heavy && entry.weapon)base.weaponMass=+(row?.weaponWeight ?? item?.weaponWeight ?? item?.weight) || 0;
       }
       if (fixed) {
         if (locked.has(i)) throw Error(slot+' に固定装備が複数あります。');

@@ -23,6 +23,7 @@
       const specific=inputs.targetRace ? (raw['special:'+inputs.targetRace]||0)+(raw['innate:'+inputs.targetRace]||0) : 0;
       const damage=attack+2*(raw.dmgPct||0)+Math.min(100,200*(specific+(raw.special||0)));
       if (key==='damage') {
+        if (inputs.attackType==='heavy') return damage*Math.max(0.9,0.029*(31.2+(raw.weaponMass||0)));
         if (!action) return damage;
         const skill=raw['skill:'+action.skill]||0,element=raw[action.element]||0;
         if (action.magic) return magic+skill+2*((raw.magicDamage||0)+element);

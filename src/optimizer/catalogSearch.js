@@ -41,6 +41,13 @@
       s.castNumeric=!!s.cast?.startsWith('numeric:');
       if(s.castNumeric && !s.castMetric)throw Error('比較するBuffの効果を選んでください。');
     }
+    s.heavy=targets.includes('damage') && inputs.attackType==='heavy';
+    if (s.heavy) {
+      if (!(+st.skillSim.skills['こんぼう']>=70 && +st.skillSim.skills['戦闘技術']>=70))
+        throw Error('ヘビー クラッシュには、こんぼう70・戦闘技術70が必要です。');
+      s.weapon='こんぼう';
+    }
+    s.targetCritPoints=Math.max(0,Math.min(100,Number(inputs.targetCritBonusPct)||0));
     s.magicAction=MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.family==='magic';
     s.techniqueAction=!!inputs.attackType && inputs.attackType!=='attack';
     s.offense=s.dps || [...s.objectives,...s.conditions.map(c=>c.key)].some(k=>k==='attack'||k==='damage');
@@ -55,8 +62,9 @@
       if (inputs.attackType && inputs.attackType!=='attack') throw Error('DPS比較では計算タブの攻撃の種類を「アタック」にしてください。');
       s.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:s.critical,sustainMinutes:s.minutes,
         weaponCategory:s.motionCategory || st.attackDps?.weaponCategory});
-      if (s.critical && !s.conditions.some(c=>c.key==='crit' && c.op==='gte' && c.value>=100))
-        s.conditions.push({key:'crit',op:'gte',value:100});
+      const need=100-s.targetCritPoints;
+      if (s.critical && need>0 && !s.conditions.some(c=>c.key==='crit' && c.op==='gte' && c.value>=need))
+        s.conditions.push({key:'crit',op:'gte',value:need});
       if (s.attackDps.weaponCategory==='auto' && s.weapon && !['弓','銃器'].includes(s.weapon))
         throw Error('モーションの武器区分を選択してください。自動判定は弓・銃器に対応しています。');
     }
@@ -155,7 +163,7 @@
     const elements=s.boostGoal || s.castTarget ? C.elementBoostPercents(rows,m,s) : null;
     if(s.boostGoal)Object.assign(stats,C.boostStats(rows,m,s,elements));
     if(s.castTarget)stats.castEffect=s.evaluateCast(st,m,elements);
-    return {m,stats,resolved:capture.resolvedBuffState};
+    return {m,stats,resolved:capture.resolvedBuffState,elements};
   }
   function compare(a,b) {
     if (a.penalty!==b.penalty) return a.penalty-b.penalty;
@@ -262,7 +270,7 @@
       e.stackKey=equipmentBuffStackKey(resolved);
       if (e.stackKey && equipmentBuffHasEffect(resolved)) stack.set(e.stackKey,e);
     }
-    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,missing,reasons,suppressed,warnings,ok:result.penalty===0,
+    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,ok:result.penalty===0,
       gear:gear.filter(Boolean).map(e=>{
         const row=C.materialize(e,s);
         const latest=stack.get(e.stackKey);
@@ -340,9 +348,11 @@
     const start=performance.now();
     const {policy={},npc={}}=request;
     const inputs={...request.inputs},cfg=request.settings;
+    if (Number.isFinite(cfg.targetCrit))inputs.targetCritBonusPct=cfg.targetCrit;
+    if (Number.isFinite(cfg.targetTaken))inputs.targetDamageTakenPct=cfg.targetTaken;
     if(cfg.action&&(cfg.objectives.includes('damage')||cfg.conditions?.some(c=>c.key==='damage'))){
       const action=MOE_TECHNIQUE_DAMAGE.get(cfg.action);
-      if(!action||action.calculationSupported===false)throw Error('選択した攻撃を計算できません。');
+      if(cfg.action!=='heavy'&&(!action||action.calculationSupported===false))throw Error('選択した攻撃を計算できません。');
       inputs.attackType=cfg.action;
     }
     const st=clone(request.state);
@@ -390,8 +400,9 @@
         return v;
       }
     }
-    const current=official(st,inputs,s).stats;
-    if (s.dps && s.critical && current.crit<100-epsilon) {
+    const baseResult=official(st,inputs,s),current=baseResult.stats;
+    const currentElements=baseResult.elements || C.elementBoostPercents(baseResult.resolved.composite,baseResult.m,s);
+    if (s.dps && s.critical && current.crit+s.targetCritPoints<100-epsilon) {
       current.attackDps=current.sustainedDps=null;
       current.damage=null;
     }
@@ -401,7 +412,7 @@
     const progress=(phase,count,total)=>{
       if (performance.now()-last>120) {last=performance.now();report({phase,count,total});}
     };
-    report({phase:'候補を準備中',current});
+    report({phase:'候補を準備中',current,currentElements});
     const {pool,locked}=C.equipmentPool(st,s,policy,progress);
     const {units,stats:coverage}=await C.externalPool(st,s,progress);
     const providers=new Map();
@@ -442,7 +453,7 @@
     const steps={pareto:0,beam:0,rebuilds:0,bounded:0,pruned:0,exactNodes:0,exactPruned:0};
     let evaluated=0,lastId='',expired=false,firstMs=null;
     function timeUp() {if (performance.now()>=deadline) expired=true;return expired;}
-    function status() {return {current,counts,large:combinations>1200,steps:{...steps},evaluated,firstMs,preparationMs:started-start,elapsedMs:performance.now()-start,
+    function status() {return {current,currentElements,counts,large:combinations>1200,steps:{...steps},evaluated,firstMs,preparationMs:started-start,elapsedMs:performance.now()-start,
       searchMs:performance.now()-started,expired,feasible:best.filter(r=>!r.penalty).length};}
     function notify(force=false) {
       const now=performance.now();
@@ -459,13 +470,14 @@
       seen.add(key);
       const {active,casts}=compact(gear,buffs,st,s);
       if(s.minDuration>0 && casts.some(u=>u.timed.some(d=>!(d>=s.minDuration))))return;
-      const {m,stats,resolved}=official(active,inputs,s,prepare(active.equipment));
+      const {m,stats,resolved,elements}=official(active,inputs,s,prepare(active.equipment));
       evaluated++;
       const checked=checks(m,stats,resolved,s,active.composite);
       const rank=s.objectives.map(k=>Number.isFinite(value(stats,k))?value(stats,k)*sign(k):-Infinity);
       rank.push(-stats.slots,-buffs.length,-active.equipment.length);
       const result={key,gear:gear.slice(),buffs:buffs.slice(),casts:casts===buffs?null:casts,rank,stats,raw:m.statBeforeLimits,...checked,warnings:m.unsupportedBuffs || []};
       if (best.length<8 || compare(result,best[best.length-1])<0) {
+        result.elements=elements||C.elementBoostPercents(resolved.composite,m,s);
         best.push(result);
         best.sort(compare);
         if (best.length>8) best.pop();

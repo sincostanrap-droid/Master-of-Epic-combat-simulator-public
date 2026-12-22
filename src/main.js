@@ -7959,7 +7959,7 @@ function collectInputs() {
   const ids = [
     "raceSelect","raceCoeff","str","spirit","magic","weaponSkill","requiredSkill","weaponReqMode","weaponDamage","weaponWeight",
     "speed","drunk","equipmentBuffPeriod","targetAC","targetEvasion","targetRace","attackType","heavyFormula","heavyManualMultiplier","techMultiplier",
-    "targetResistance","techniqueHpPercent","techniqueRandomPower","techniqueSpecialTarget","rotationTargetProfile","techniqueHitCount",
+    "targetResistance","targetCritBonusPct","targetDamageTakenPct","techniqueHpPercent","techniqueRandomPower","techniqueSpecialTarget","rotationTargetProfile","techniqueHitCount",
     "allowCrit","critRate","critMultiplier","atkCap","atkPctMode","finalCap"
   ];
   const inputs = {};
@@ -7975,6 +7975,8 @@ function setInputs(inputs) {
   ensureAttackTechniqueOptions();
   const src = standardCalculationInputs(inputs);
   src.equipmentBuffPeriod ??= '';
+  src.targetCritBonusPct ??= 0;
+  src.targetDamageTakenPct ??= 0;
   src.techniqueHitCount = src.techniqueHitCount ?? '';
   src.rotationTargetProfile = src.rotationTargetProfile ?? '';
   if ((src.spirit === undefined || src.spirit === null || src.spirit === "") && src.magic !== undefined) {
