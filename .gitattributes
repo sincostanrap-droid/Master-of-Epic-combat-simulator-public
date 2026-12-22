@@ -244,6 +244,7 @@
 /src/data/generated/catalogUpdate20261211.generated.js -text
 /src/data/generated/combatNumericPages/061.json -text
 /src/data/generated/catalogUpdate20261216.generated.js -text
+/src/data/generated/catalogUpdate20261222.generated.js -text
 /src/optimizer/catalog-optimizer.worker.js -text
 /src/optimizer/catalogCandidates.js -text
 /src/optimizer/catalogProposals.js -text

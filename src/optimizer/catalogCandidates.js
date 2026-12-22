@@ -63,7 +63,7 @@
   function restricted(item){
     const id=Number(item?.officialId||String(item?.catalogId||'').match(/^official-\w+-(\d+)$/)?.[1]);
     // User-confirmed unavailable; keep normal catalog data intact.
-    if(id===8161)return true;
+    if(id===8161||item?.catalogPreviewOnly===true)return true;
     if(npcEquipmentIds.has(id)||npcEquipmentIds.has(ammoItemIds.get(item?.catalogId)))return true;
     if((id>=18335&&id<=18347)||(id>=21820&&id<=21824)||(id>=21853&&id<=22014))return true;
     const text=((item?.name||'')+' '+(item?.info||item?.description||'')).normalize('NFKC').replace(/\s/g,'');

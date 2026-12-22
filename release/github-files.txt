@@ -305,6 +305,8 @@ src/data/generated/combatNumericPages/061.json
 tests/catalogUpdate20261211.test.cjs
 src/data/generated/catalogUpdate20261216.generated.js
 tests/catalogUpdate20261216.test.cjs
+src/data/generated/catalogUpdate20261222.generated.js
+tests/catalogUpdate20261222.test.cjs
 src/optimizer/catalog-optimizer.worker.js
 src/optimizer/catalogCandidates.js
 src/optimizer/catalogProposals.js

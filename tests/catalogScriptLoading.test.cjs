@@ -5,7 +5,10 @@ vm.runInContext(fs.readFileSync('src/domain/catalogData.js','utf8'),ctx);
 async function run(){
  const runtime=ctx.loadEquipmentBuffRuntimeScriptsOnce(),catalog=ctx.loadCatalogScriptsOnce();
  let runtimeDone=false,catalogDone=false;runtime.then(()=>runtimeDone=true);catalog.then(()=>catalogDone=true);
- assert.equal(tags.length,19,'three shared scripts requested only once');
+ const urls=vm.runInContext('CATALOG_SCRIPT_URLS',ctx);
+ assert.equal(tags.length,urls.length,'shared scripts requested only once');
+ assert.equal(new Set(tags.map(t=>t.dataset.catalogSrc)).size,urls.length);
+ assert.ok(tags.some(t=>t.dataset.catalogSrc.includes('catalogUpdate20261222.generated.js')));
  for(const t of tags.slice(3))t.onload();
  await Promise.resolve();await Promise.resolve();
  assert.equal(runtimeDone,false);assert.equal(catalogDone,false,'tag insertion is not data readiness');
@@ -13,9 +16,9 @@ async function run(){
  assert.equal(await runtime,false);assert.equal(await catalog,false,'failure is not success');
  assert.ok(tags[0].removed);
  const retry=ctx.loadCatalogScriptsOnce(),runtimeRetry=ctx.loadEquipmentBuffRuntimeScriptsOnce();
- assert.equal(tags.length,20,'retry only failed script; reuse eighteen successful loads');
- tags[19].onload();assert.equal(await retry,true);assert.equal(await runtimeRetry,true);
- vm.runInContext('catalogScriptsPromise=null',ctx);assert.equal(await ctx.loadCatalogScriptsOnce(),true);assert.equal(tags.length,20);
+ assert.equal(tags.length,urls.length+1,'retry only the failed script');
+ tags.at(-1).onload();assert.equal(await retry,true);assert.equal(await runtimeRetry,true);
+ vm.runInContext('catalogScriptsPromise=null',ctx);assert.equal(await ctx.loadCatalogScriptsOnce(),true);assert.equal(tags.length,urls.length+1);
  // Re-entering the tab while it loads must neither render empty data nor add
  // duplicate completion renders. A later explicit visit can retry failure.
  vm.runInContext(fs.readFileSync('src/ui/catalogTab.js','utf8'),ctx);
