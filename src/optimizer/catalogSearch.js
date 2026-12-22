@@ -9,12 +9,16 @@
   function settingsFor(raw,st,inputs) {
     const s={equipment:'all',food:'all',tech:'all',pets:'all',maxSlots:24,maxPets:3,objectives:['attack','hp','slots'],
       conditions:[],budget:10,petLevel:150,minDuration:0,casterSkill:100,casterMagic:100,quality:'raw',enhancement:0,
-      weapon:'',gender:'',requireSkills:true,minutes:3,renew:'once',downtime:null,critical:false,...raw};
+      weapon:'',gender:'',requireSkills:false,minutes:3,renew:'once',downtime:null,critical:false,...raw};
     s.objectives=[...new Set(s.objectives.filter(Boolean))];
     if (!s.objectives.length) throw Error('目的を選択してください。');
     s.sustained=s.objectives.includes('sustainedDps');
     s.dps=s.sustained || s.objectives.includes('attackDps');
     s.conditions=s.conditions.map(c=>({...c}));
+    const targets=[...s.objectives,...s.conditions.map(c=>c.key)];
+    s.petGoal=targets.includes('petExp');
+    s.boostGoal=s.petGoal||targets.some(k=>k.startsWith('element:'));
+    if(targets.includes('castEffect'))s.castTarget=s.cast;
     s.magicAction=MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.family==='magic';
     s.techniqueAction=!!inputs.attackType && inputs.attackType!=='attack';
     s.offense=s.dps || [...s.objectives,...s.conditions.map(c=>c.key)].some(k=>k==='attack'||k==='damage');
@@ -124,7 +128,10 @@
         m.sustainedAttack=computeSustainedAttack(st,inputs,s.attackDps,single,m,perSegment);
       }
     }
-    return {m,stats:summarize(m),resolved:capture.resolvedBuffState};
+    const stats=summarize(m);
+    if(s.boostGoal)Object.assign(stats,C.boostStats(capture.resolvedBuffState.composite,m,s));
+    if(s.castTarget)stats.castEffect=s.evaluateCast(st,m);
+    return {m,stats,resolved:capture.resolvedBuffState};
   }
   function compare(a,b) {
     if (a.penalty!==b.penalty) return a.penalty-b.penalty;
@@ -202,7 +209,7 @@
     const equipment=selected.map(e=>C.materialize(e,s));
     // One registered pet can have effects separated by other registered
     // rows. Restore the original order, including ties between refreshes.
-    const casts=s.tech==='own'?C.castUnits(buffs,equipment,s.world):buffs;
+    const casts=['own','mixed'].includes(s.tech)?C.castUnits(buffs,equipment,s.world):buffs;
     const ordered=casts.slice().sort((a,b)=>a.order-b.order);
     const composite=ordered.flatMap(u=>u.rows.map((row,i)=>({row,index:u.indexes?.[i]??Infinity})))
       .sort((a,b)=>a.index-b.index).map(e=>e.row);
@@ -307,13 +314,37 @@
   }
   async function search(request,report=()=>{}) {
     const start=performance.now();
-    const {inputs,policy={},npc={}}=request;
+    const {policy={},npc={}}=request;
+    const inputs={...request.inputs},cfg=request.settings;
+    if(cfg.action&&(cfg.objectives.includes('damage')||cfg.conditions?.some(c=>c.key==='damage'))){
+      const action=MOE_TECHNIQUE_DAMAGE.get(cfg.action);
+      if(!action||action.calculationSupported===false)throw Error('選択した攻撃を計算できません。');
+      inputs.attackType=cfg.action;
+    }
     const st=clone(request.state);
     st.skillSim=normalizeSkillSim(st.skillSim);
     st.combatTrial=null;
     state=st; // Isolated worker, never the editor state.
     g.MOE_NPC_EFFECT_SLOTS={getAcDelta:()=>npc.acDelta||0,getEvasionDelta:()=>npc.evasionDelta||0,getDamageTakenMultiplier:()=>npc.damageTakenMultiplier||1};
     const s=settingsFor(request.settings,st,inputs);
+    if(s.castTarget){
+      const fields={'senki-kaihou':'flatAttack',berserk:'flatAttack',vigor:'flatAttack',enlighten:'extraHit',quickening:'extraAvoid','spirit-guard':'extraAC','blood-rush':'extraHP','mind-rush':'extraMP','reviewed-manual-904':'flatMagic'};
+      const rule=REVIEWED_BUFF_CATALOG_PHASE1.find(r=>r.id===s.castTarget);
+      const field=fields[s.castTarget],numeric=MOE_BUFF_NUMERIC_REGISTRATION;
+      if(!rule||!field)throw Error('効果量を比較する技を選んでください。');
+      if(!numeric.ready(rule))await numeric.prepare(rule);
+      const evaluate=numeric.bindCast(rule);
+      if(!evaluate)throw Error('指定技の計算式を読み込めません。');
+      s.castId=rule.wikiRow.internalId;
+      s.castSkill=rule.skillLabel;
+      const skill=+st.skillSim.skills[s.castSkill]||0;
+      if(s.world===1 && s.castId===11228)throw Error('仙気解放はWar Ageでは無効です。');
+      s.evaluateCast=(active,m)=>{
+        const v=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)})[field];
+        if(!Number.isFinite(v))throw Error('付与効果を算出できませんでした。');
+        return v;
+      };
+    }
     const current=official(st,inputs,s).stats;
     if (s.dps && s.critical && current.crit<100-epsilon) {
       current.attackDps=current.sustainedDps=null;
@@ -423,7 +454,7 @@
       equip(0);
     } else {
       // A self-cast value depends on equipment and has no independent additive bound.
-      if (s.tech!=='own' && !s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
+      if (!['own','mixed'].includes(s.tech) && !s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
           (Object.hasOwn(flatObjectives,s.objectives[0]) || s.objectives[0].startsWith('skill:')) &&
           !inputs.timedBuffScenario && !inputs.combatCatalogScenario && !s.dps) {
         boundedComplete=boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,

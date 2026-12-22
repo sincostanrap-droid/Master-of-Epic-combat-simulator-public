@@ -4,6 +4,7 @@
   function resultConfig(snapshot,result) {
     const config=structuredClone({inputs:snapshot.inputs,state:snapshot.state});
     const st=config.state, s=snapshot.settings;
+    if(s.action&&(s.objectives.includes('damage')||s.conditions?.some(c=>c.key==='damage')))config.inputs.attackType=s.action;
     st.equipment=st.equipment.map(r=>({...r,enabled:false}));
     st.composite=st.composite.map(r=>({...r,enabled:false}));
     for (const entry of result.gear) {
@@ -48,7 +49,7 @@
   const num=id=>val(id)===''?null:Number(val(id));
   const checked=id=>find(id).checked;
   const esc=value=>escapeHtml(String(value??''));
-  const labels={attack:'攻撃力',damage:'1回のダメージ',attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
+  const labels={attack:'攻撃力',damage:'1回のダメージ',castEffect:'指定Buffの効果量',petExp:'ペット経験値増加（推定）',...Object.fromEntries([... '火水風地無'].map(x=>['element:'+x+'属性',x+'属性強化'])),attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
     magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',weight:'最大所持重量',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
     shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
     wind:'耐風属性',neutral:'耐無属性',slots:'Buff枠',pets:'自分のペット',hitRate:'命中率'};
@@ -56,7 +57,7 @@
   const objectives=()=>['Primary','Secondary','Third'].map(val).filter(Boolean);
   const label=k=>labels[k] || (k.startsWith('skill:')?k.slice(6)+'強化':k);
   const stat=(o,k)=>k.startsWith('skill:') ? (o?.[k] || 0) : o?.[k];
-  const unit=k=>['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
+  const unit=k=>k.startsWith('element:') || k==='petExp' ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
   const digits=k=>['hp','mp','st','slots','pets'].includes(k)?0:1;
   const format=(k,n)=>Number.isFinite(n)?fmt(n,digits(k))+unit(k):'—';
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
@@ -68,7 +69,7 @@
   let worker=null, ready=false, pending=null, serial=0, busy=false, initialized=false, timer, runStart, request,
     found=[], current, active=0, stopTime=0;
   function metricOptions(goal) {
-    const keys=Object.keys(labels).filter(k=>k!=='pets' && (goal || !['slots','attackDps','sustainedDps'].includes(k)));
+    const keys=Object.keys(labels).filter(k=>k!=='pets' && (goal || k!=='castEffect') && (goal || !['slots','attackDps','sustainedDps'].includes(k)));
     return keys.map(k=>opt(k,label(k)+(goal ? direction(k)<0?' 最小':' 最大':''))).join('')+
       '<optgroup label="スキル強化">'+SKILL_SIM_ALL.map(k=>opt('skill:'+k,k+'強化')).join('')+'</optgroup>';
   }
@@ -90,7 +91,7 @@
     return {
       objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),weapon:val('Weapon'),
-      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),requireSkills:checked('Require'),
+      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),requireSkills:false,action:val('Action'),cast:val('Cast'),ownMagic:num('OwnMagic'),
       completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
       boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
@@ -216,15 +217,24 @@
     find('Complete').disabled=dps;
     find('SingleStrike').disabled=dps;
     find('Quality').disabled=find('Enhancement').disabled=s.equipment!=='all';
-    find('Skill').disabled=s.tech!=='all';
-    find('Magic').disabled=!['own','all'].includes(s.tech);
-    find('BoostStage').disabled=find('ManaStage').disabled=!['own','all'].includes(s.tech);
+    const goals=[...s.objectives,...s.conditions.map(c=>c.key)];
+    find('ActionBox').hidden=!goals.includes('damage');
+    find('CastBox').hidden=!goals.includes('castEffect');
+    find('Skill').disabled=!['mixed','all'].includes(s.tech);
+    find('OwnMagic').disabled=s.tech!=='mixed';
+    find('Magic').disabled=!['own','all','mixed'].includes(s.tech);
+    find('BoostStage').disabled=find('ManaStage').disabled=!['own','all','mixed'].includes(s.tech);
     find('Level').disabled=s.pets!=='all';
     const parts=[];
+    if (s.tech==='mixed') parts.push('自分は現在の技能・魔力 '+s.ownMagic+'、外部支援は技能 '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
+    if (goals.includes('petExp')) parts.push('飼い主側は加算と仮定し、ペット側の倍率と乗算。対象は自分のペット1体。行動制限や最終レベル増分は含みません');
+    if (goals.includes('castEffect')) parts.push('指定Buffは現在の技能と候補構成の魔力・装備で発動した場合の効果量。発動条件の充足は別途確認してください');
+    if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分');
+    text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
     if (s.tech==='all') parts.push('付与スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
     if (s.tech==='own') parts.push('新規の技は現在のスキル・付与時の魔力 '+s.casterMagic);
     if (s.pets==='all') parts.push('新規ペット Lv'+s.petLevel);
-    if (['own','all'].includes(s.tech) && (s.boostStage>1 || s.manaStage>1))
+    if (['own','all','mixed'].includes(s.tech) && (s.boostStage>1 || s.manaStage>1))
       parts.push('Boost '+s.boostStage+'段階・アクムレイト マナ '+s.manaStage+'段階を仮定');
     if (s.minDuration>0) parts.push('時間不明は除外');
     text('Assumptions',parts.join(' ／ '));
@@ -415,6 +425,9 @@
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
     const notes=[];
+    if (s.objectives.includes('castEffect')) notes.push(Array.from(find('Cast').options).find(o=>o.value===s.cast).textContent+'　＋'+fmt(stats.castEffect,1)+'（発動可能と仮定）');
+    if (Number.isFinite(stats.petExp) && (s.objectives.includes('petExp')||s.conditions.some(c=>c.key==='petExp')))
+      notes.push('ペット経験値　飼い主側 '+fmt(1+stats.petOwner/100,2)+'倍 × ペット側 '+fmt(1+stats.petDirect/100,2)+'倍 → 合計 ＋'+fmt(stats.petExp,1)+'%（推定）');
     if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
     if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps'].includes(k)) && current.crit<100-1e-6)
       notes.push('比較元はクリ率上昇量が100%未満のため、クリティカル連打でのダメージとDPSを表示していません。');
@@ -473,7 +486,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-buff3',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-goals1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -625,6 +638,8 @@
     root.append(template.content.cloneNode(true));
     initialized=true;
     find('Primary').innerHTML=metricOptions(true);
+    find('Action').insertAdjacentHTML('beforeend',MOE_TECHNIQUE_DAMAGE.selectionRecords.filter(t=>t.calculationSupported!==false).map(t=>opt(t.key,MOE_TECHNIQUE_DAMAGE.optionLabel(t))).join(''));
+    find('Cast').innerHTML=[['senki-kaihou','仙気解放・攻撃力'],['berserk','バーサーク・攻撃力'],['vigor','ヴィガー・攻撃力'],['enlighten','エンライテン・命中'],['quickening','クイックニング・回避'],['spirit-guard','スピリット ガード・防御力'],['blood-rush','ブラッド ラッシュ・HP'],['mind-rush','マインド ラッシュ・MP'],['reviewed-manual-904','ホーリー ブレス・魔力']].map(([k,v])=>opt(k,v)).join('');
     for (const [id,selected] of [['Secondary','hp'],['Third','slots']]) {
       find(id).innerHTML=opt('','指定なし')+metricOptions(true);
       find(id).value=selected;

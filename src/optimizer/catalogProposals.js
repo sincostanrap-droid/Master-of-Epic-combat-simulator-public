@@ -3,10 +3,11 @@
 (function(g) {
   'use strict';
   const sum=(a,b)=>a.map((x,i)=>x+b[i]);
-  function projection(raw,key,base,inputs,action) {
+  function projection(raw,key,base,inputs,action,castSkill) {
     const percent=(name,reference)=> (raw[name]||0) + (raw[name+'Pct']||0)*reference/100;
     const weapon=raw.weapon || 0;
     const magic=percent('magic',Math.max(80,base.magic));
+    if (key==='castEffect')return (raw['skill:'+castSkill]||0)+(castSkill==='強化魔法'?magic*.3:0);
     if (key==='speed') return percent('speed',Math.max(100,base.speed))+
       ((raw.convMagicSpeedRate||0)*Math.max(80,base.magic)+(raw.convAvoidSpeedRate||0)*base.avoid)/100;
     const attack=percent('attack',Math.max(140,base.attack))+weapon+
@@ -102,7 +103,7 @@
     const dpsWeight=objectives.filter(a=>dims[a.idx]==='attackDps'||dims[a.idx]==='sustainedDps')
       .reduce((total,a)=>total+a.factor,0);
     function vector(effects,cost=0) {
-      const a=dims.map(k=>projection(effects,k,baseline,inputs,action));
+      const a=dims.map(k=>projection(effects,k,baseline,inputs,action,s.castSkill));
       if (shortIdx!==-1) a[shortIdx]=Math.max(effects['shorten:全武器']||0,effects['shorten:'+skill]||0);
       if (slotIdx!==-1) a[slotIdx]=cost;
       return a;

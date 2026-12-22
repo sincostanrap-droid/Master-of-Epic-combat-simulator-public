@@ -28,12 +28,54 @@
     const foods = [...rules.values()].filter(isFood).length;
     return {equipment:items.length, foods, techniques:rules.size-foods, pets:MOE_PET_BUFF_CATALOG.catalogs.length};
   }
+  const boosts={
+    "625":{"petExp":[0.20000004768371582,false]},"7956":{"petExp":[0.10000002384185791,false]},"8305":{"petExp":[0.10000002384185791,false]},"9151":{"petExp":[0.10000002384185791,false]},"9936":{"petExp":[0.10000002384185791,false]},"10049":{"petExp":[0.04999995231628418,false]},"10304":{"petExp":[0.10000002384185791,false]},"10469":{"petExp":[0.10000002384185791,false]},"10510":{"petExp":[0.10000002384185791,false]},"10678":{"petExp":[0.10000002384185791,false]},"10865":{"petExp":[0.10000002384185791,false]},"11323":{"petExp":[0.04999995231628418,false]},"11534":{"petExp":[0.10000002384185791,false]},"11653":{"petExp":[0.10000002384185791,false]},"11784":{"petExp":[0.10000002384185791,false]},"11966":{"petExp":[0.04999995231628418,false]},"12207":{"petExp":[0.10000002384185791,false]},"12338":{"petExp":[0.20000004768371582,false]},"12388":{"petExp":[0.20000004768371582,false]},"12455":{"element:火属性":[0.20000000298023224,true]},"12457":{"element:水属性":[0.20000000298023224,true]},"12460":{"element:水属性":[0.10000000149011612,true]},"12598":{"element:風属性":[0.20000000298023224,false]},"12609":{"element:火属性":[0.20000000298023224,true]},"12610":{"element:地属性":[0.20000000298023224,true]},"12612":{"petExp":[0.10000002384185791,false]},"12620":{"element:火属性":[0.10000000149011612,true]},"12719":{"element:火属性":[0.10000000149011612,true]},"12766":{"element:風属性":[0.20000000298023224,true]},"12772":{"element:水属性":[0.20000000298023224,true]},"13002":{"element:水属性":[0.10000000149011612,true]},"13041":{"petExp":[0.04999995231628418,true]},"13121":{"element:火属性":[0.10000000149011612,true]},"13172":{"element:風属性":[0.20000000298023224,true]},"13284":{"petExp":[0.20000004768371582,false]},"13354":{"element:火属性":[0.10000000149011612,true]},"13387":{"element:水属性":[0.10000000149011612,true]},"13390":{"petExp":[0.20000004768371582,false]},"13394":{"element:火属性":[0.10000000149011612,true]},"13481":{"element:風属性":[0.10000000149011612,true]},"13482":{"element:無属性":[0.15000000596046448,true]},"13485":{"petExp":[0.20000004768371582,false]},"13506":{"element:水属性":[0.10000000149011612,true]},"13614":{"element:火属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true]},"13616":{"petExp":[0.10000002384185791,false]},"13675":{"element:火属性":[0.10000000149011612,true]},"13682":{"element:地属性":[0.10000000149011612,true]},"13691":{"petExp":[0.04999995231628418,true]},"13692":{"petExp":[0.20000004768371582,false]},"13785":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true]},"13787":{"petExp":[0.10000002384185791,true]},"13827":{"element:無属性":[0.15000000596046448,true]},"13868":{"element:地属性":[0.10000000149011612,true]},"13880":{"element:火属性":[0.10000000149011612,true]},"13996":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true],"element:無属性":[0.10000000149011612,true]},"14072":{"element:無属性":[0.15000000596046448,true]},"14095":{"element:火属性":[0.10000000149011612,false],"element:水属性":[0.10000000149011612,false],"element:地属性":[0.10000000149011612,false],"element:風属性":[0.10000000149011612,false],"element:無属性":[0.10000000149011612,false]},"14140":{"element:水属性":[0.20000000298023224,true]},"14258":{"element:水属性":[0.20000000298023224,true]},"14298":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:無属性":[0.10000000149011612,true]},"14301":{"element:地属性":[0.10000000149011612,true]},"14311":{"element:風属性":[0.20000000298023224,true]},"14387":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true],"element:無属性":[0.10000000149011612,true]},"14393":{"element:火属性":[0.10000000149011612,true]},"14404":{"element:水属性":[0.10000000149011612,true]},"14484":{"element:無属性":[0.20000000298023224,true]},"14485":{"element:地属性":[0.15000000596046448,true]},"14581":{"element:風属性":[0.20000000298023224,true]},"14611":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true]},"14655":{"petExp":[0.20000004768371582,false]},"14656":{"petExp":[0.10000002384185791,true]},"14685":{"element:水属性":[0.20000000298023224,true]},"14693":{"element:火属性":[0.10000000149011612,true]},"14719":{"element:無属性":[0.10000000149011612,true]},"14725":{"element:無属性":[0.10000000149011612,true]},"14730":{"petExp":[0.10000002384185791,true]}
+  };
+  const external=new Set([114,131,132,133,140,142,153,154,155,158,162,163,164,166,384,1538,3690,13825]);
+  function isOwn(s,rule){
+    const w=rule?.wikiRow;
+    return s.tech==='own' || s.tech==='mixed' && !external.has(w?.internalId) &&
+      !MOE_BUFF_NUMERIC_REGISTRATION.areaChild?.[w?.internalId] && ![509,511,513].includes(w?.internalId);
+  }
+  function restricted(item){
+    const text=((item?.name||'')+' '+(item?.info||item?.description||'')).normalize('NFKC').replace(/\s/g,'');
+    return !!item?.npcOnly || /フューチャーノア|青の廟堂内でのみ|NPC専用|NPC用装備|モンスター専用|プレイヤー装備不可|^▲/i.test(text);
+  }
+  function boostId(r){
+    return +r.clientBuffDefinitionId || (r.catalogRuleId==='mastery-bre'?625:rules.get(r.catalogRuleId)?.wikiRow?.internalId);
+  }
+  function boostStats(rows,m,s){
+    const stats={},seen=new Set();
+    let owner=1,pet=1;
+    for(let i=2;i<=6;i++)stats['element:'+'無火水風地'[i-2]+'属性']=m.weaponElementPercents?.[i]||0;
+    for(const row of rows){
+      if(!row.enabled||row.excluded||row._suppressedByGroup)continue;
+      const id=boostId(row),def=boosts[id];
+      if(def){
+        if(seen.has(id))continue;
+        seen.add(id);
+        for(const [key,[v,pre]] of Object.entries(def)){
+          if(pre&&s.world===1)continue;
+          if(key!=='petExp')stats[key]=Math.fround(stats[key]+v*100);
+          else if(id===10049||id===12338)pet=Math.fround(pet+v);
+          else owner=Math.fround(owner+v);
+        }
+      }
+      for(const e of row.extraEffects||[]){
+        const key='element:'+e.name;
+        if(e.key==='elementDamagePct' && key in stats && !def?.[key])stats[key]=Math.fround(stats[key]+Number(e.value));
+      }
+    }
+    stats.petOwner=(owner-1)*100;stats.petDirect=(pet-1)*100;
+    stats.petExp=(Math.fround(owner*pet)-1)*100;
+    return stats;
+  }
   function choices() {
     const out=[];
     for (const item of items) for (const slot of optionsFor(item))
-      out.push(['c:'+idOf(item)+':'+slots.indexOf(slot),item.name,slot,'item:'+idOf(item)]);
+      if(!restricted(item))out.push(['c:'+idOf(item)+':'+slots.indexOf(slot),item.name,slot,'item:'+idOf(item)]);
     for (const rule of rules.values()) {
-      if (!rule.wikiRow?.isAttack && rule.wikiTimeStatus?.kind!=='instant')
+      if (!restricted(rule) && !restricted(rule.wikiRow) && !rule.wikiRow?.isAttack && rule.wikiTimeStatus?.kind!=='instant')
         out.push(['rule:'+rule.id,rule.name,isFood(rule)?'食べ物':'技・魔法']);
     }
     for (const pet of MOE_PET_BUFF_CATALOG.catalogs) out.push(['pet:'+pet.id,pet.name+'　'+pet.mode,'ペット']);
@@ -155,6 +197,7 @@
       function reject(reason) {
         if (fixed) throw Error('固定装備「'+(row?.name || item?.name || slot)+'」を使用できません。'+reason);
       }
+      if (restricted(item)||restricted(row)) return reject('特殊用途の装備です。');
       if (i<0) return reject('不明な部位です。');
       if (row?.optimizerExcluded || excluded.has(id) || (enforce && policy[id]==='excluded') || banned.has(key) || (id && banned.has('item:'+id))) return reject('除外指定があります。');
       if (item && s.gender && item.equipGender && item.equipGender!=='ALL' && item.equipGender!==s.gender) return reject('性別条件を確認してください。');
@@ -169,6 +212,10 @@
       const hint = row ? equipmentHint(row,s) : MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId)
         ? equipmentHint(toRow(item,s,slots[i]),s) : getHint(item);
       const base = {...hint.body};
+      const boost=boosts[row?equipmentEffectId(row):item.technicId];
+      if(boost)for(const [k,[v,pre]] of Object.entries(boost)){
+        if(!(pre&&s.world===1)&&!hint.bonus?.effects[k])base[k]=v*100;
+      }
       if (!row && item.category!=='weapon' && (s.quality==='HG_MG' || s.enhancement)) {
         base.ac=(base.ac||0)+catalogItemWithQuality(item,s.quality,s.enhancement).armorClass-(+item.armorClass||0);
       }
@@ -230,7 +277,7 @@
   // A prerequisite at cast time is distinct from a permanent stat effect.
   // Values are equipment Buff IDs. Alternative granting items share a list.
   const grantIds=new Map([
-    [11105,[11084]],[13403,[13402]],[6602,[6603]],[6572,[6561]],[7472,[7470,10974,11759]],
+    [10049,[10048]],[12338,[12337]],[11105,[11084]],[13403,[13402]],[6602,[6603]],[6572,[6561]],[7472,[7470,10974,11759]],
     [6270,[8251]],[8370,[8369]],[9749,[9748]],[9259,[9258]],[9474,[9473]],[9704,[9703]],
     [9876,[9875]],[10039,[10038]],[10042,[10038]],[10137,[10114]],[12206,[12205]],
     [11775,[11838]],[11228,[11227]],[12332,[12310]],[12447,[12446]],[13472,[13471]],
@@ -257,7 +304,7 @@
     const rule=rules.get(row.catalogRuleId),wiki=rule?.wikiRow;
     const id=+row.clientBuffDefinitionId || wiki?.internalId;
     const grant=grantIds.get(id);
-    const requires=grant && (s.strictGear || s.tech==='own' || id===1570) ? grant : null;
+    const requires=grant && (s.strictGear || isOwn(s,rule) || id===1570) ? grant : null;
     const label=({
       2429:'レゾナンス フォースを発動済みと仮定',
       1570:'ドワーヴン ライフルの特殊効果が発動中と仮定',
@@ -272,7 +319,7 @@
       7472:'ドライビング、レッドゾーン、トランスフォーム・タイタン！のいずれか'
     })[id] || wiki?.info?.split(/発動に必要な\s*Buff\s*[:：]?\s*/i)[1]?.split(/\r?\n/)[0]?.trim() ||
       (wiki && globalThis.MOE_MASTERY_CATALOG?.techniqueRequirements?.[techniqueRequirementName(wiki.name)]?.text) || '';
-    const note=[label && '発動条件　'+label,grant && (requires?'必要装備を維持':'発動後の装備変更を許可'),
+    const note=[id===12338?'ペット経験値 ＋20%（通常攻撃のみ）':id===10049?'ペット経験値 ＋5%（詠唱制限）':'',label && '発動条件　'+label,grant && (requires?'必要装備を維持':'発動後の装備変更を許可'),
       row.catalogInputs?.chargeStage && (row.catalogInputs.chargeStage+'段階の付与に成功した状態。チャージ中の消費と時間は未評価'),
       optimizerOneHitBuff(row) && '一撃限定',row.catalogInputs?.receivedEffect && row.note].filter(Boolean).join(' ／ ');
     return {requires,note};
@@ -294,14 +341,14 @@
         (wiki && !wiki.prior && wiki.recipient!=='player' && !oneHit && !reviewedSelf.has(id))) return null;
     const child=({511:'ダンス',513:'ダンス',509:'ダンス',395:'銃器'})[wiki?.internalId];
     if (child && (!s.receivedEffects || (child==='ダンス' && s.tech==='own'))) return null;
-    const own=s.tech==='own', req=wiki?.requirements || [];
+    const own=isOwn(s,rule), req=wiki?.requirements || [];
     if (own && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
     if (own && (!req.length || id!==14487 && !skillOK(req,st.skillSim.skills) ||
         !techniqueMasteryCondition(wiki,st).ok)) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
     const skill=own ? +st.skillSim.skills[skillName] : s.casterSkill;
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
-    const input={skill:skill||0,magic:s.casterMagic};
+    const input={skill:skill||0,magic:own&&s.tech==='mixed'?s.ownMagic:s.casterMagic};
     if (area) input.receivedEffect=true;
     if (oneHit) input.singleStrike=true;
     if ([1570,14487,1632,347].includes(id)) input.assumeActivation=true;
@@ -340,6 +387,14 @@
         if (fixed) throw Error('固定Buff「'+name+'」を使用できません。'+reason);
         if (!indexes) skip(reason);
       };
+      if(indexes && kind==='tech' && ['own','mixed'].includes(s.tech)){
+        for(const r of rows){
+          const rule=rules.get(r.catalogRuleId);
+          if(rule && isOwn(s,rule) && !conditions(rule,st,s))return reject('自力発動の条件を満たしません。');
+        }
+      }
+      if (rows.some(r=>restricted(r)||restricted(rules.get(r.catalogRuleId))||restricted(rules.get(r.catalogRuleId)?.wikiRow))) return reject('特殊用途のBuffです。');
+      if(s.castTarget && rows.some(r=>r.catalogRuleId===s.castTarget || +r.clientBuffDefinitionId===s.castId))return reject('比較対象の技は事前に付与できません。');
       if (banned.has(key) || banned.has(alias) || rows.some(r=>r.excluded || (r.fixed&&!r.enabled))) return reject('除外または固定OFFです。');
       if (s[kind]==='none') return reject('探索対象から外れています。');
       const timed=rows.map(row=>{
@@ -358,7 +413,7 @@
       if (!indexes && timed.some(d=>d===0)) return reject('即時効果です。');
       const incomplete=rows.some(r=>MOE_WIKI_PLAYER_EFFECTS.incomplete(r));
       if (incomplete) stats.incomplete++;
-      if (incomplete && (s.completeOnly || s.dps) && rows.some(r=>MOE_WIKI_PLAYER_EFFECTS.blocksCombat(r) &&
+      if (!(s.petGoal && !s.dps && [10049,12338].includes(boostId(rows[0]))) && incomplete && (s.completeOnly || s.dps) && rows.some(r=>MOE_WIKI_PLAYER_EFFECTS.blocksCombat(r) &&
           !(+r.clientBuffDefinitionId===6660 && r.flatSpeed && !s.dps &&
             r.catalogNumeric.pending?.every(p=>p.id==='6660:1')))) return reject('計算未対応の効果を含んでいます。');
       if (s.sustained) {
@@ -376,6 +431,11 @@
         }
       }
       const bonuses=rows.map(buffHint);
+      rows.forEach((r,i)=>{
+        for(const [k,[v,pre]] of Object.entries(boosts[boostId(r)]||{})){
+          if(!pre||s.world!==1)bonuses[i].effects[k]=v*100;
+        }
+      });
       if (!fixed && !bonuses.some(b=>Object.keys(b.effects).length) && !rows.some(r=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(r))) return reject('比較できる効果がありません。');
       const own = kind==='pets' ? MOE_PET_PARTY.usage({composite:rows}).own : 0;
       const {requires,note}=kind==='tech'?activation(rows[0],s):{};
@@ -405,7 +465,8 @@
     const candidates=[];
     for (const rule of rules.values()) {
       if (used.has(rule.id)) {skip('同じ登録データを優先');continue;}
-      if (!(isFood(rule)?s.food==='all':['all','own'].includes(s.tech))) {skip('選択範囲外');continue;}
+      if (!(isFood(rule)?s.food==='all':['all','own','mixed'].includes(s.tech))) {skip('選択範囲外');continue;}
+      if(!s.petGoal && [10049,12338].includes(rule.wikiRow?.internalId))continue;
       const inputs=conditions(rule,st,s);
       if (inputs) candidates.push({rule,inputs});
       else skip(s.tech==='own'?'攻撃技・即時・対象外・必要条件不足':'攻撃技・即時・自身への効果の対象外');
@@ -427,7 +488,7 @@
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
       if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
           !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
-      if(s.tech==='own' && !isFood(rule) && !inputs.receivedEffect){
+      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect){
         const evaluate=numeric.bindCast?.(rule);
         if(evaluate)selfCasts.set(row,{evaluate});
       }
@@ -466,5 +527,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({boostStats,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

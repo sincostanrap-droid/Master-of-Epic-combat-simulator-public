@@ -1693,6 +1693,9 @@ MoE固有の主な仮定:
           <section>
             <h3>何を優先するか</h3>
             <label class="coMainGoal">第1目標<select id="coPrimary"></select></label>
+            <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option></select></label>
+            <label id="coCastBox" hidden>発動時の効果を比較する技<select id="coCast"></select></label>
+            <p id="coGoalNote" hidden></p>
             <div class="coPair">
               <label>同点時の第2目標<select id="coSecondary"></select></label>
               <label>同点時の第3目標<select id="coThird"></select></label>
@@ -1733,11 +1736,11 @@ MoE固有の主な仮定:
               <label>装備<select id="coEquipment"><option value="all">全装備 ＋ 登録分</option><option value="registered">登録済みのみ</option><option value="current">現在の装備を固定</option></select></label>
               <label>武器種<select id="coWeapon"><option value="">指定なし</option></select></label>
             </div>
-            <label class="coCheck"><input id="coRequire" type="checkbox" checked>装備の必要スキルをすべて満たす</label>
+            <p>装備の必要スキルは不問です。青の廟堂限定品・NPC専用品は自動選出しません。</p>
             <div class="coPair">
               <label>食べ物<select id="coFood"><option value="all">全候補 ＋ 登録分</option></select></label>
               <label>ペット支援<select id="coPets"><option value="all">全候補 ＋ 登録分</option></select></label>
-              <label>技・魔法など<select id="coTech"><option value="all">全候補（理論値）</option><option value="own">必要スキル達成分</option></select></label>
+              <label>技・魔法など<select id="coTech"><option value="all">全候補（理論値）</option><option value="mixed">自力発動＋外部支援</option><option value="own">自力発動のみ</option></select></label>
               <label>最低効果時間（秒）<input id="coDuration" type="number" min="0" step="any" value="0" required></label>
             </div>
             <label class="coCheck"><input id="coReceived" type="checkbox">ダンス・設置技の受理直後、しゃがみ撃ち、特殊銃の発動中を含める</label>
@@ -1755,8 +1758,9 @@ MoE固有の主な仮定:
                 <label>Boost<select id="coBoostStage"><option value="1">1段階（+5%）</option><option value="2">2段階（+10%）</option><option value="3">3段階（+20%）</option><option value="4">4段階（+40%）</option><option value="5">5段階（+80%）</option></select></label>
                 <label>アクムレイト マナ<select id="coManaStage"><option value="1">1段階</option><option value="2">2段階</option><option value="3">3段階</option><option value="4">4段階</option></select></label>
                 <label>新規ペットのLv<input id="coLevel" type="number" min="1" max="150" step="1" value="150" required></label>
-                <label>付与スキル値<input id="coSkill" type="number" min="0" max="100" step="0.1" value="100" required></label>
-                <label>付与時の魔力<input id="coMagic" type="number" min="0" max="500" step="any" value="100" required></label>
+                <label>付与スキル値（外部・理論値）<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
+                <label>自分の付与魔力（併用時）<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+                <label>付与時の魔力（併用時は外部）<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
               </div>
               <p class="coNote">新規の技は選択段階に到達した状態を仮定します。チャージ中の時間や消費は含みません。登録分は元の段階を維持します。</p>
               <label class="coCheck"><input id="coParallel" type="checkbox" checked>大規模な探索は端末に応じて最大2並列で実行</label>
@@ -1963,6 +1967,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261222-buff3" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261222-goals1" defer></script>
 </body>
 </html>
