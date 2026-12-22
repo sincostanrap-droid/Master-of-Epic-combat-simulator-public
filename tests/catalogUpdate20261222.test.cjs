@@ -2,14 +2,14 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 const {context,json}=require('../tools/benchmark-optimizer.cjs');
 const path='src/data/generated/catalogUpdate20261222.generated.js';
 const data=require('../'+path);
-assert.deepEqual(data.equipment.map(e=>e.officialId).sort(),[23599,23600,23601]);
+assert.deepEqual(data.equipment.map(e=>e.officialId).sort(),[23596,23598,23599,23600,23601,23605,23606]);
 for(const worker of [false,true]){
  const c=context(undefined,{catalog:true,worker});
  for(let i=0;i<2;i++)vm.runInContext(fs.readFileSync(path,'utf8'),c);
  const rows=c.equipmentCatalogItems(),get=id=>rows.find(r=>r.officialId===id);
  assert.equal(c.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2026-12-22');
  for(const row of data.equipment)assert.equal(rows.filter(r=>r.officialId===row.officialId).length,1);
- for(const id of [23596,23598,23605,23606])assert(!get(id));
+ for(const id of [23596,23598,23605,23606])assert(!get(id).catalogPreviewOnly);
  const towel=get(23601);
  assert.deepEqual([towel.slot,towel.weaponType,towel.needLevel,towel.weaponDamage,towel.weaponAttackInterval,towel.weaponRange],['武器: 右手','素手',1,4,120,4]);
  assert.deepEqual(json(towel.extraStats),{extraST:5,speed:5});
@@ -27,6 +27,21 @@ for(const worker of [false,true]){
   assert.equal(normal.extraStats[k],v);
   assert.equal(war.extraStats[k],v);
  }
+ const gearSet=equipment([23605,23596]);
+ const buffs=c.computeMetrics({...st,equipment:gearSet},inputs);
+ const sword=rows.find(r=>r.name==='ソード ピアス');
+ assert(sword);
+ const duplicate=c.computeMetrics({...st,equipment:[...gearSet,{...c.catalogEquipmentToRow(sword),enabled:true}]},inputs);
+ const limited=c.computeMetrics({...st,equipment:gearSet},{...inputs,equipmentBuffWorld:1});
+ assert.deepEqual(json(buffs.skillPlusTotals),{'戦闘技術':20,'死の魔法':15,'神秘魔法':15});
+ assert.deepEqual(json(duplicate.skillPlusTotals),json(buffs.skillPlusTotals));
+ assert.deepEqual(json(limited.skillPlusTotals),{});
+ const delay=m=>c.optimizerAttackDelayBSelection(m,{})?.percent??0;
+ assert.equal(delay(buffs),20);
+ assert.equal(delay(duplicate),20);
+ assert.equal(delay(limited),0);
+ const hover=c.computeMetrics({...st,equipment:equipment([23598])},inputs);
+ assert.equal(hover.extraStats.speed,5);
  const privatePreview=c.computeMetrics({...st,equipment:equipment([23600])},inputs);
  assert.equal(privatePreview.extraStats.magic,4);
  assert.equal(privatePreview.extraStats.extraST,10);
