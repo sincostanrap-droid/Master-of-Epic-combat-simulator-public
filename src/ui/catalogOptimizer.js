@@ -141,10 +141,11 @@
     const policy=typeof catalogCandidatePolicy!=='undefined'?catalogCandidatePolicy.snapshot():{};
     return {...cfg,policy,npc:optimizerRuntimeSnapshot().npc,settings:settings()};
   }
+  const exampleSkills=Object.freeze({'弓':100,'戦闘技術':100,'着こなし':91,'筋力':100,'精神力':100,
+    '生命力':100,'持久力':90,'攻撃回避':100,'集中力':50});
   function example() {
     const st=DEFAULT_STATE();
-    Object.assign(st.skillSim.skills,{'弓':100,'戦闘技術':100,'着こなし':91,'筋力':100,'精神力':100,
-      '生命力':100,'持久力':90,'攻撃回避':100,'集中力':50});
+    Object.assign(st.skillSim.skills,exampleSkills);
     st.skillSim.weaponSkill='弓';
     st.equipment=normalizeEquipmentRows(structuredClone(sampleRows));
     const inputs=standardCalculationInputs({raceSelect:'newtar',raceCoeff:0.2,str:100,spirit:100,weaponSkill:100,
@@ -237,6 +238,25 @@
     if (source==='import') resetComparison();
   }
   function markStale() {if (request && !busy) find('Stale').hidden=false;}
+  function refreshActionSkills(s,damageGoal) {
+    if (!damageGoal)return;
+    const api=MOE_TECHNIQUE_DAMAGE;
+    const profile=source==='sample'?{skills:exampleSkills,action:'attack'}:
+      source==='import'?(imported?{skills:imported.state.skillSim.skills,action:imported.inputs.attackType}:null):
+      {skills:state?.skillSim?.skills||{},action:byId('attackType')?.value};
+    for (const option of find('Action').options) {
+      if (!option.dataset.actionLabel)option.dataset.actionLabel=option.textContent;
+      const unavailable=profile && api.skillEligibility(option.value||profile.action,profile.skills).missing.length>0;
+      const label=option.dataset.actionLabel+(unavailable?' 【スキル不足】':'');
+      if(option.textContent!==label)option.textContent=label;
+    }
+    const panel=find('ActionSkills');
+    const selected=profile&&api.skillEligibility(s.action||profile.action,profile.skills);
+    panel.classList.toggle('coError',!!selected?.missing.length);
+    panel.textContent=!profile?'比較元の構成を読み込むと、必要スキルを確認できます。':
+      selected.requirements.length?(selected.missing.length?'必要スキル未達：':'スキル条件：')+selected.detail:
+      '必要スキルの指定なし。';
+  }
   function refreshControls() {
     const s=settings(), sustain=s.objectives.includes('sustainedDps'), dps=sustain || s.objectives.includes('attackDps');
     find('Dps').hidden=!dps;
@@ -248,8 +268,11 @@
     find('SingleStrike').disabled=dps;
     find('Quality').disabled=find('Enhancement').disabled=find('MithrilElement').disabled=s.equipment!=='all';
     const goals=[...s.objectives,...s.conditions.map(c=>c.key)];
-    find('ActionBox').hidden=!goals.includes('damage');
-    const heavy=goals.includes('damage') && s.action==='heavy';
+    const damageGoal=goals.includes('damage');
+    find('ActionBox').hidden=!damageGoal;
+    refreshActionSkills(s,damageGoal);
+    const activeAttack=s.action||(source==='import'?imported?.inputs.attackType:source==='sample'?'attack':byId('attackType')?.value);
+    const heavy=damageGoal && activeAttack==='heavy';
     find('Weapon').disabled=heavy;
     find('TargetDebuffs').hidden=!goals.some(key=>['damage','attackDps','sustainedDps'].includes(key));
     const allowOnce=goals.includes('damage') && !dps;
@@ -278,7 +301,7 @@
     find('PetBoosts').hidden=!goals.includes('petExp');
     if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
-    if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分'+(heavy?'。こんぼう70・戦闘技術70が必要です':''));
+    if (damageGoal && s.action) parts.push(find('Action').selectedOptions[0].dataset.actionLabel+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
     if (s.tech==='all') parts.push('外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
     if (s.tech==='own') parts.push('自己Buffは現在のスキル・付与時の魔力 '+s.ownMagic);
@@ -718,7 +741,13 @@
         find('CastPicker').open=true;find('CastQuery').focus();
         throw Error('比較するBuffと効果を選んでください。');
       }
-      request=snapshot();
+      const nextRequest=snapshot();
+      if(s.objectives.includes('damage') || s.conditions.some(c=>c.key==='damage')){
+        const attack=s.action||nextRequest.inputs.attackType;
+        const detail=MOE_TECHNIQUE_DAMAGE.skillEligibility(attack,nextRequest.state.skillSim.skills);
+        if(detail.error)throw Error(detail.error);
+      }
+      request=nextRequest;
       found=[];active=0;current=null;currentElements=null;
       find('Coverage').hidden=true;
       find('Stale').hidden=true;find('Status').classList.remove('coError');
@@ -845,6 +874,7 @@
   function show() {
     if (!initialized) init();
     displayProfile();
+    refreshControls();
     if (!found.length && !busy) resting();
     if (!busy && request && JSON.stringify(request)!==JSON.stringify(snapshot())) markStale();
     if (!worker && !request) {

@@ -47,3 +47,21 @@ let evaluations=0;const nodes={reviewedBuffCatalogList:{innerHTML:'',appendChild
 const listContext={byId:id=>nodes[id],reviewedBuffCatalogSelectedId:'0',reviewedBuffCatalogFilteredRules:()=>Array.from({length:1642},(_,i)=>({id:String(i)})),reviewedBuffCatalogCardHtml:()=>{evaluations++;return '<button></button>';},document:{createElement:()=>({})}};
 vm.runInNewContext(listCode+';renderReviewedBuffCatalogList();',listContext);assert.equal(evaluations,60);assert.match(nodes.reviewedBuffCatalogCount.textContent,/1642件中 60件/);
 console.log(JSON.stringify({passed:true,results,duplicateRegistration:false,serialPages:5,jsonRoundTrip:true,existingRowPreserved:true,debuffNotAppliedToCaster:true,catalogueInitialCards:evaluations}));
+
+// Damage techniques share a player-facing skill gate, including compound spells.
+const techniqueApi=require('../src/calc/techniqueDamage');
+const actionKey=name=>techniqueApi.selectionRecords.find(e=>e.name===name).key;
+const burst=actionKey('バースト'),elemental=actionKey('エレメンタル バースト');
+assert.deepEqual(techniqueApi.skillEligibility(burst,{'破壊魔法':59.9}).missing.map(r=>r.skill),['破壊魔法']);
+assert.equal(techniqueApi.skillEligibility(burst,{'破壊魔法':60}).error,'');
+const elementalSkills={'破壊魔法':90,'回復魔法':90,'強化魔法':89.9,'神秘魔法':90};
+assert.deepEqual(techniqueApi.skillEligibility(elemental,elementalSkills).missing.map(r=>r.skill),['強化魔法']);
+assert.equal(techniqueApi.skillEligibility(elemental,{...elementalSkills,'強化魔法':90}).error,'');
+assert.match(techniqueApi.skillEligibility(actionKey('エクセキューション'),{'刀剣':59.9}).error,/刀剣 60以上/);
+assert.match(techniqueApi.skillEligibility('heavy',{'こんぼう':70,'戦闘技術':69.9}).error,/戦闘技術 70以上/);
+assert.equal(techniqueApi.skillEligibility('heavy',{'こんぼう':70,'戦闘技術':70}).error,'');
+for(const name of ['ピーチ キャノン','マナ キャノン','ドラゴン テイル ウィップ','カオス バースト']){
+  assert.equal(techniqueApi.skillEligibility(actionKey(name),{}).requirements[0].optional,true);
+  assert.equal(techniqueApi.skillEligibility(actionKey(name),{}).error,'');
+}
+for(const action of ['attack','manual'])assert.equal(techniqueApi.skillEligibility(action,{}).error,'');

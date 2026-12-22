@@ -41,12 +41,13 @@
       s.castNumeric=!!s.cast?.startsWith('numeric:');
       if(s.castNumeric && !s.castMetric)throw Error('比較するBuffの効果を選んでください。');
     }
-    s.heavy=targets.includes('damage') && inputs.attackType==='heavy';
-    if (s.heavy) {
-      if (!(+st.skillSim.skills['こんぼう']>=70 && +st.skillSim.skills['戦闘技術']>=70))
-        throw Error('ヘビー クラッシュには、こんぼう70・戦闘技術70が必要です。');
-      s.weapon='こんぼう';
+    const damageGoal=targets.includes('damage');
+    s.heavy=damageGoal && inputs.attackType==='heavy';
+    if (damageGoal) {
+      const eligibility=MOE_TECHNIQUE_DAMAGE.skillEligibility(inputs.attackType,st.skillSim.skills);
+      if (eligibility.error) throw Error(eligibility.error);
     }
+    if (s.heavy) s.weapon='こんぼう';
     s.targetCritPoints=Math.max(0,Math.min(100,Number(inputs.targetCritBonusPct)||0));
     s.magicAction=MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.family==='magic';
     s.techniqueAction=!!inputs.attackType && inputs.attackType!=='attack';

@@ -20,6 +20,29 @@
   }
   const f=Math.fround,clamp=(n,a,b)=>Math.max(a,Math.min(b,n)),number=(n,fallback=0)=>Number.isFinite(+n)&&n!==''?+n:fallback;
   const get=key=>selection().get(key)||null;
+  // Use the player-facing root requirements, not those of its follow-up hits.
+  const heavyRequirements=[{skill:'こんぼう',min:70},{skill:'戦闘技術',min:70}];
+  // These descriptions explicitly say the scaling skill is not an activation gate.
+  const optionalSkillByKey=new Map([
+    ['technique:tech-535536ea23-f5bbd9a03c-1','精神力'], // ピーチ キャノン
+    ['technique:tech-535536ea23-f4f389d6bd-1','精神力'], // マナ キャノン
+    ['technique:tech-535536ea23-f3ff5fce5a-50','筋力'], // ドラゴン テイル ウィップ
+    ['technique:magic-7154edc4d1-28d42a424e-50','生命力'] // カオス バースト
+  ]);
+  function skillEligibility(key,skills={}){
+    const entry=get(key), rows=key==='heavy'?heavyRequirements:entry?.requirements||[];
+    const optional=optionalSkillByKey.get(key);
+    const requirements=rows.map(({skill,min=0,max=null})=>{
+      const current=Number(skills[skill])||0, optionalSkill=skill===optional;
+      return {skill,min,max,current,optional:optionalSkill,met:optionalSkill||(current>=min&&(max===null||current<=max))};
+    });
+    const missing=requirements.filter(r=>!r.met);
+    const label=r=>r.optional?r.skill+' '+r.current+'（威力参照・発動下限なし）'
+      :r.skill+' '+(r.max===null?r.min+'以上':r.min+'〜'+r.max)+'（現在 '+r.current+'）';
+    const name=key==='heavy'?'ヘビー クラッシュ':entry?.name||'';
+    return {name,requirements,missing,detail:requirements.map(label).join(' / '),
+      error:missing.length?name+'の必要スキル未達: '+missing.map(label).join(' / ')+'。スキルシミュレーターの値を確認してください。':''};
+  }
   const has=(d,k)=>d.effects?.some(e=>e.kind===k);
   const elementNames={2:'無',3:'火',4:'水',5:'風',6:'地'};
   const resistanceNames={4:'AC',7:'無',8:'火',9:'水',10:'風',11:'地'};
@@ -244,7 +267,7 @@
       hits,hitCount,maxHitCount:definitions.length,partial:!!entry.damageIssues?.length,
       damageIssues:entry.damageIssues||[],scope:hitCount>1?'all-hits':'single-hit'};
   }
-  const api=Object.freeze({get,get records(){return loadCatalog().records.filter(r=>!scopeExclusions?.exclusion(r));},get selectionRecords(){return [...selection().values()];},calculate,bonuses,resistanceNames,powerLabel,optionLabel,resultLabel,
+  const api=Object.freeze({get,skillEligibility,get records(){return loadCatalog().records.filter(r=>!scopeExclusions?.exclusion(r));},get selectionRecords(){return [...selection().values()];},calculate,bonuses,resistanceNames,powerLabel,optionLabel,resultLabel,
     targetRaces,targetNames,weaponSpecial,innatePower,splitSpeciesBuffEffects,speciesNote,techniqueSpeciesNote,
     isRotation,rotationTargetProfiles,targetTechniqueModifier});
   if(common)module.exports=api;else root.MOE_TECHNIQUE_DAMAGE=api;

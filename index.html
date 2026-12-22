@@ -1698,7 +1698,10 @@ MoE固有の主な仮定:
           <section>
             <h3>何を優先するか</h3>
             <label class="coMainGoal">第1目標<select id="coPrimary"></select></label>
-            <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option><option value="heavy">ヘビー クラッシュ（武器重量で計算）</option></select></label>
+            <div id="coActionBox" hidden>
+              <label>ダメージを比較する技<select id="coAction" aria-describedby="coActionSkills"><option value="">比較元の攻撃を使用</option><option value="heavy">ヘビー クラッシュ（武器重量で計算）</option></select></label>
+              <p id="coActionSkills" class="coNote" aria-live="polite"></p>
+            </div>
             <details id="coTargetDebuffs"><summary>対象へのデバフ（任意）</summary>
               <div class="coPair">
                 <label>対象の被クリティカル率<select id="coTargetCrit"><option value="">比較元の設定</option><option value="0">なし</option><option value="387" data-amount="60">フローズン ビーム（+60ポイント）</option><option value="24" data-amount="55">バッシュ（ガード成功時のカウンター）（+55ポイント）</option><option value="8974" data-amount="50">スノー ストーム（+50ポイント）</option><option value="9457" data-amount="45">シー ウィークネス（+45ポイント）</option><option value="2945" data-amount="30">フローズン アロー（+30ポイント）</option><option value="2840" data-amount="100">アイス ゾーン（+100ポイント）</option><option value="14496" data-amount="100">アビス ゲイズ（+100ポイント）</option><option value="14688" data-amount="50">カースド ゲイズ（+50ポイント）</option><option value="14444" data-amount="50">ギャンブル ダイス Ⅴ（+50ポイント）</option><option value="14445" data-amount="50">ギャンブル ダイス Ⅵ（+50ポイント）</option><option value="14597" data-amount="50">超ギャンブル ダイス Ⅵ（+50ポイント）</option><option value="1548" data-amount="30">咆哮（+30ポイント）</option><option value="8718" data-amount="50">コング ロア（+50ポイント）</option><option value="8921" data-amount="50">ルプシカ（+50ポイント）</option><option value="11277" data-amount="30">フリージング シュート（+30ポイント）</option></select></label>
