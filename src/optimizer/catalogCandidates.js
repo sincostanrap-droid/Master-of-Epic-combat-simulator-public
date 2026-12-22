@@ -70,28 +70,60 @@
   function boostId(r){
     return +r.clientBuffDefinitionId || (r.catalogRuleId==='mastery-bre'?625:rules.get(r.catalogRuleId)?.wikiRow?.internalId);
   }
-  function boostStats(rows,m,s){
+
+  const activeBoostRow=row=>row?.enabled&&!row.excluded&&!row._suppressedByGroup;
+  const elementCodes=new Map(Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames)
+    .map(([code,name])=>['element:'+name+'属性',Number(code)]));
+  const nativeElementCache=[new Map(),new Map()];
+  function nativeElementBonuses(id,world) {
+    const cache=nativeElementCache[world];
+    if (!cache.has(id)) cache.set(id,MOE_EQUIPMENT_BUFF_NUMERICS.collect([{clientBuffDefinitionId:id}],world).elements);
+    return cache.get(id);
+  }
+  function elementBoostPercents(rows,m,s) {
+    const world=s.world===1?1:0, seen=new Set();
+    const values={2:0,3:0,4:0,5:0,6:0,...m.weaponElementPercents};
+    function add(code,value){if(Number.isFinite(value))values[code]=Math.fround(values[code]+value);}
+    for (const row of rows) {
+      if (!activeBoostRow(row)) continue;
+      const id=boostId(row);
+      if (id && seen.has(id)) continue;
+      if (id) seen.add(id);
+      const reviewed=boosts[id], handled=new Set();
+      for (const [key,[fraction,preOnly]] of Object.entries(reviewed||{})) {
+        const code=elementCodes.get(key);
+        if (!code) continue;
+        handled.add(code);
+        if (!preOnly || world===0) add(code,fraction*100);
+      }
+      if (id) for (const [key,value] of Object.entries(nativeElementBonuses(id,world))) {
+        const code=Number(key);
+        if (!Object.hasOwn(values,code) || handled.has(code)) continue;
+        handled.add(code);
+        add(code,value*100);
+      }
+      for (const effect of row.extraEffects||[]) {
+        if (effect.key!=='elementDamagePct') continue;
+        const code=elementCodes.get('element:'+effect.name);
+        if (code && !handled.has(code)) add(code,Number(effect.value));
+      }
+    }
+    return values;
+  }
+  function boostStats(rows,m,s,elements=elementBoostPercents(rows,m,s)){
     const stats={},seen=new Set();
     let owner=1,pet=1+(s.petLove ? 0.2:0)+(s.petDX?1:0);
     const temporary=(s.petSand?1.1:1)*(s.petAll?1.5:1);
-    for(let i=2;i<=6;i++)stats['element:'+'無火水風地'[i-2]+'属性']=m.weaponElementPercents?.[i]||0;
+    for(const [key,code] of elementCodes)stats[key]=elements[code];
     for(const row of rows){
-      if(!row.enabled||row.excluded||row._suppressedByGroup)continue;
-      const id=boostId(row),def=boosts[id];
-      if(def){
-        if(seen.has(id))continue;
-        seen.add(id);
-        for(const [key,[v,pre]] of Object.entries(def)){
-          if(pre&&s.world===1)continue;
-          if(key!=='petExp')stats[key]=Math.fround(stats[key]+v*100);
-          else if(id===10049||id===12338)pet=Math.fround(pet+v);
-          else owner=Math.fround(owner*(1+v));
-        }
-      }
-      for(const e of row.extraEffects||[]){
-        const key='element:'+e.name;
-        if(e.key==='elementDamagePct' && key in stats && !def?.[key])stats[key]=Math.fround(stats[key]+Number(e.value));
-      }
+      if(!activeBoostRow(row))continue;
+      const id=boostId(row),entry=boosts[id]?.petExp;
+      if(!entry||seen.has(id))continue;
+      seen.add(id);
+      const [v,pre]=entry;
+      if(pre&&s.world===1)continue;
+      if(id===10049||id===12338)pet=Math.fround(pet+v);
+      else owner=Math.fround(owner*(1+v));
     }
     stats.petOwner=owner;stats.petDirect=pet;stats.petTemporary=temporary;
     stats.petRaw=Math.fround(owner*pet*temporary);
@@ -580,5 +612,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({boostStats,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

@@ -151,8 +151,10 @@
       }
     }
     const stats=summarize(m);
-    if(s.boostGoal)Object.assign(stats,C.boostStats(capture.resolvedBuffState.composite,m,s));
-    if(s.castTarget)stats.castEffect=s.evaluateCast(st,m);
+    const rows=capture.resolvedBuffState.composite;
+    const elements=s.boostGoal || s.castTarget ? C.elementBoostPercents(rows,m,s) : null;
+    if(s.boostGoal)Object.assign(stats,C.boostStats(rows,m,s,elements));
+    if(s.castTarget)stats.castEffect=s.evaluateCast(st,m,elements);
     return {m,stats,resolved:capture.resolvedBuffState};
   }
   function compare(a,b) {
@@ -361,16 +363,18 @@
       s.castSkill=rule.skillLabel;
       const skill=+st.skillSim.skills[s.castSkill]||0;
       if(s.world===1 && s.castId===11228)throw Error('仙気解放はWar Ageでは無効です。');
-      s.evaluateCast=(active,m)=>{
+      s.evaluateCast=(active,m,elements)=>{
         const output=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',
-          weaponElementPercents:m.weaponElementPercents,equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)});
+          // Per-element totals are authoritative, not additive with raw equipment
+          // or the weapon. Equipment rows still supply separately parsed skills.
+          resolvedCastElementPercents:elements,equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)});
         return castValue(output);
       };
       const trialInput={skill:100,magic:100,world:s.world,casterEquipment:'own'};
       try{
         const base=castValue(evaluate(trialInput));
         for(const [element,name] of Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames)){
-          const bonus=castValue(evaluate({...trialInput,weaponElementPercents:{[element]:10}}))-base;
+          const bonus=castValue(evaluate({...trialInput,resolvedCastElementPercents:{[element]:10}}))-base;
           if(bonus>epsilon){s.castElement='element:'+name+'属性';break;}
         }
       }catch{/* This hint is optional; the exact evaluation retains its own validation. */}

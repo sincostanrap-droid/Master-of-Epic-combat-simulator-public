@@ -1231,8 +1231,11 @@
   const guardWindows=numericalDefinitions.filter(d=>guardWindowMath.rules[d.id]).map(d=>({...guardWindowMath.window(d.id,{confirmed:input.guardGroundTimingConfirmed===true,delayed:input.guardDelayedStart===true,current:input.guardCurrentCounter??null,scheduledMilliseconds:input.guardScheduledMilliseconds??null}),name:d.name}));
   p.guardTimingById=Object.fromEntries(guardWindows.filter(q=>q.supported).map(q=>[q.definitionId,q]));
   const equipment=equipmentBuffs.collect(input.equipmentBuffRows,p.world);
-  p.weaponElementPercents=input.weaponElementPercents||{};
-  p.equipmentSkillBonuses=equipment.skills;p.equipmentElementFractions=equipment.elements;
+  // Catalog cast objectives already resolved active equipment, weapons and
+  // Buffs together. Keep the native skill inputs but do not add equipment
+  // attribute strength a second time.
+  p.weaponElementPercents=input.resolvedCastElementPercents||input.weaponElementPercents||{};
+  p.equipmentSkillBonuses=equipment.skills;p.equipmentElementFractions=input.resolvedCastElementPercents?{}:equipment.elements;
   p.constructed={};p.constructorErrors={};
   const reversedPhysicalChildren=new Set([row.definition,...row.dependencies].filter(Boolean).flatMap(d=>!(d.flags&0x400)?d.effects.filter(e=>e.kind===86&&e.flags===50&&!e.qualifier&&!e.other10&&!e.other18).map(e=>e.selector):[]));
   for(const d of numericalDefinitions){

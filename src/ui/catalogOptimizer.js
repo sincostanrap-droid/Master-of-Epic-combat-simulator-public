@@ -43,9 +43,9 @@
   function variableCastEffects(evaluate,definitionId) {
     if (!evaluate) return [];
     const prefix=String(definitionId)+':';
-    const read=(skill,magic)=>{
+    const read=(skill,magic,resolvedCastElementPercents)=>{
       try{
-        const n=evaluate({skill,magic,world:0,casterEquipment:'own'})?.catalogNumeric;
+        const n=evaluate({skill,magic,world:0,casterEquipment:'own',resolvedCastElementPercents})?.catalogNumeric;
         const applied=new Set(n?.applied||[]);
         const rows=(n?.values||[]).filter(v=>!v.estimated && Number.isFinite(v.value) && v.value>=0 &&
           String(v.id).startsWith(prefix) && applied.has(v.id));
@@ -55,7 +55,7 @@
         return rows;
       }catch{return [];}
     };
-    const base=read(100,100), variants=[read(50,100),read(140,100),read(100,25),read(100,250)];
+    const base=read(100,100), variants=[read(50,100),read(140,100),read(100,25),read(100,250),read(100,100,{2:10,3:10,4:10,5:10,6:10})];
     return base.filter(v=>variants.some(list=>list.some(w=>w.id===v.id && w.unit===v.unit &&
       Math.abs(w.value-v.value)>1e-6)));
   }
@@ -261,7 +261,7 @@
     if (s.tech==='mixed') parts.push('自己Buffは現在のスキル・魔力 '+s.ownMagic+'、外部支援の既定値はスキル '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
     find('PetBoosts').hidden=!goals.includes('petExp');
     if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
-    if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補装備の魔力・対応する属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
+    if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
     if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
     if (s.tech==='all') parts.push('外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
@@ -557,7 +557,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-skill-profile1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-cast-element2',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
