@@ -66,7 +66,7 @@ MoE固有の主な仮定:
   <!-- __MOE_SKILL_UI_FINAL_COMPOUND_SHIP_CLEANUP_V6__: skill knowledge panel hidden; compound ship button lives in toolbar -->
 <link rel="stylesheet" href="./styles/catalogWorkspace.css?v=20261007-weapon-destination">
 <link rel="stylesheet" href="./styles/settingsCompact.css?v=20261009-rotation-target">
-<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261221-alpha">
+<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261222-skill-profile1">
 </head>
 <body>
 <h1>Master of Epic 戦闘シミュレーター</h1>
@@ -1694,7 +1694,16 @@ MoE固有の主な仮定:
             <h3>何を優先するか</h3>
             <label class="coMainGoal">第1目標<select id="coPrimary"></select></label>
             <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option></select></label>
-            <div id="coCastBox" hidden><label>発動時の効果を比較する技<select id="coCast"></select></label><label id="coCastMetricBox" hidden>比較する効果<select id="coCastMetric"></select></label><p id="coCastHelp" class="coNote" aria-live="polite"></p></div>
+            <div id="coCastBox" hidden>
+              <input type="hidden" id="coCast"><input type="hidden" id="coCastMetric">
+              <p id="coCastSelection" aria-live="polite">比較するBuffを選んでください。</p>
+              <details id="coCastPicker" open>
+                <summary>比較するBuffを探す</summary>
+                <label>Buff名・スキル・効果で検索<input type="search" id="coCastQuery" autocomplete="off" placeholder="例：仙気解放、強化魔法、命中"></label>
+                <p id="coCastHelp" class="coNote" aria-live="polite">名前などを入力してください。値が変わる効果だけ表示します。</p>
+                <div id="coCastMatches"></div>
+              </details>
+            </div>
             <p id="coGoalNote" hidden></p>
             <div id="coPetBoosts" hidden>
               <h3>ペット経験値の一時補正</h3>
@@ -1751,6 +1760,21 @@ MoE固有の主な仮定:
               <label>技・魔法など<select id="coTech"><option value="all">全候補（理論値）</option><option value="mixed">自力発動＋外部支援</option><option value="own">自力発動のみ</option></select></label>
               <label>最低効果時間（秒）<input id="coDuration" type="number" min="0" step="any" value="0" required></label>
             </div>
+            <section class="coProfiles" aria-labelledby="coCasterHeading" id="coCasterProfiles">
+              <h3 id="coCasterHeading">Buff探索に使う付与条件</h3>
+              <p class="coNote">Buff名を選ぶ必要はありません。探索した結果から有効なBuffが見つかります。設定は新しく探すBuffだけに反映し、登録済みの値は変更しません。</p>
+              <div class="coPair">
+                <label id="coSkillLabel">外部・理論値の既定スキル<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
+                <label id="coOwnMagicLabel">自己Buffの付与時魔力<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+                <label id="coMagicLabel">外部・理論値の付与時魔力<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+              </div>
+              <details>
+                <summary>持ち替え・支援に合わせてスキル別に変更</summary>
+                <p class="coNote">例：戦闘技術110、自然調和120。指定した値を同じスキルのBuffにまとめて適用します。空欄は自己なら現在のスキル、外部・理論値なら上の既定値です。自力で使えるかは現在のスキルで判定します。</p>
+                <div id="coSkillProfiles"></div>
+                <button type="button" id="coAddSkillProfile">スキルを追加</button>
+              </details>
+            </section>
             <label class="coCheck"><input id="coReceived" type="checkbox">ダンス・設置技の受理直後、しゃがみ撃ち、特殊銃の発動中を含める</label>
             <p class="coNote">ダンス支援は他者から受けた1回分。しゃがみ撃ちは銃器使用中に限り、ジャンプ・武器換装なし。更新込みDPSでは開始時のみ対応します。</p>
             <label class="coCheck"><input id="coSingleStrike" type="checkbox">一撃限定の効果・バニッシュ クラウドを含める（連続DPSでは無効）</label>
@@ -1758,7 +1782,7 @@ MoE固有の主な仮定:
             <p class="coNote">全候補では発動条件を満たし、発動後に持ち替えられると仮定します。必要装備を残す設定と必要スキル達成分では、対応付けた前提装備を維持します。</p>
             <p id="coAssumptions" class="coNote"></p>
             <details>
-              <summary>品質・付与者・チャージ・除外の設定</summary>
+              <summary>品質・チャージなどの詳細設定</summary>
               <div class="coPair">
                 <label>新規装備の品質<select id="coQuality"><option value="raw">通常</option><option value="HG_MG">HG / MG を仮定</option></select></label>
                 <label>通常のミスリル強化<select id="coEnhancement"></select></label>
@@ -1767,11 +1791,8 @@ MoE固有の主な仮定:
                 <label>Boost<select id="coBoostStage"><option value="1">1段階（+5%）</option><option value="2">2段階（+10%）</option><option value="3">3段階（+20%）</option><option value="4">4段階（+40%）</option><option value="5">5段階（+80%）</option></select></label>
                 <label>アクムレイト マナ<select id="coManaStage"><option value="1">1段階</option><option value="2">2段階</option><option value="3">3段階</option><option value="4">4段階</option></select></label>
                 <label>新規ペットのLv<input id="coLevel" type="number" min="1" max="150" step="1" value="150" required></label>
-                <label>外部Buffの既定スキル値<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
-                <label>自己Buffの魔力（併用時）<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
-                <label>Buffの魔力（併用時は外部用）<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
               </div>
-              <p class="coNote">個別の付与値は下の名前検索から設定できます。空欄は既定値を使用し、登録済みBuffと装備は変更しません。属性強化は新規の対象武器に指定した属性を適用します。</p>
+              <p class="coNote">属性強化は新規の対象武器に指定した属性を適用します。登録済み装備は変更しません。</p>
               <p class="coNote">新規の技は選択段階に到達した状態を仮定します。チャージ中の時間や消費は含みません。登録分は元の段階を維持します。</p>
               <label class="coCheck"><input id="coParallel" type="checkbox" checked>大規模な探索は端末に応じて最大2並列で実行</label>
               <label class="coCheck"><input id="coComplete" type="checkbox" checked>戦闘能力の計算が不完全な外部Buffを除外</label>
@@ -1780,10 +1801,9 @@ MoE固有の主な仮定:
               <p class="coNote">装備・Buff登録の固定と除外を引き継ぎます。全装備の検索では装備カタログの固定・除外も反映します。</p>
             </details>
             <details id="coPicker">
-              <summary>名前で固定・除外／Buffごとの付与値</summary>
+              <summary>名前で装備・Buffを固定／除外</summary>
               <label>名前の一部を入力<input id="coFind" type="search" autocomplete="off" placeholder="例　鴉天狗、カンフー"></label>
               <div id="coMatches"></div>
-              <div id="coCastOverrides"></div>
             </details>
             <div id="coExclusions"></div>
           </section>
@@ -1978,6 +1998,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261222-dot1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261222-skill-profile1" defer></script>
 </body>
 </html>

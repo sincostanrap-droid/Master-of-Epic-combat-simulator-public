@@ -132,3 +132,10 @@
   #catalogOptimizer .coSlotInfo {margin-left:0;flex-basis:100%;font-size:14px}
   #catalogOptimizer .coSlotInfo small {display:inline;margin-right:8px}
 }
+
+#catalogOptimizer .coProfiles {margin:10px 0;padding:10px;border:1px solid var(--co-line);border-radius:6px}
+#catalogOptimizer .coProfiles h3 {margin:0 0 6px;font-size:15px}
+#catalogOptimizer #coSkillProfiles>div {border-top:1px solid var(--co-line);padding:6px 0}
+#catalogOptimizer #coCastMatches {max-height:280px;overflow:auto}
+#catalogOptimizer #coCastMatches>div {display:flex;align-items:baseline;flex-wrap:wrap;gap:5px;padding:7px 0;border-top:1px solid var(--co-line)}
+#catalogOptimizer #coCastMatches>div>strong {flex:1 0 100%;overflow-wrap:anywhere}

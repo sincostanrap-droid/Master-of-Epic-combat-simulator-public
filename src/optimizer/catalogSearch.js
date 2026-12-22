@@ -20,6 +20,14 @@
       if (Object.keys(valid).length) overrides[key]=valid;
     }
     s.castOverrides=overrides;
+    const profiles=Object.create(null);
+    for (const [skill,row] of Object.entries(s.skillProfiles||{})) {
+      if (!skill || skill.length>60) continue;
+      const value={};
+      for (const mode of ['own','external']) if(Number.isFinite(row?.[mode]) && row[mode]>=0 && row[mode]<=214748.3647) value[mode]=row[mode];
+      if(Object.keys(value).length) profiles[skill]=value;
+    }
+    s.skillProfiles=profiles;
     s.objectives=[...new Set(s.objectives.filter(Boolean))];
     if (!s.objectives.length) throw Error('目的を選択してください。');
     s.sustained=s.objectives.includes('sustainedDps');
@@ -354,15 +362,29 @@
       const skill=+st.skillSim.skills[s.castSkill]||0;
       if(s.world===1 && s.castId===11228)throw Error('仙気解放はWar Ageでは無効です。');
       s.evaluateCast=(active,m)=>{
-        const output=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)});
+        const output=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',
+          weaponElementPercents:m.weaponElementPercents,equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)});
+        return castValue(output);
+      };
+      const trialInput={skill:100,magic:100,world:s.world,casterEquipment:'own'};
+      try{
+        const base=castValue(evaluate(trialInput));
+        for(const [element,name] of Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames)){
+          const bonus=castValue(evaluate({...trialInput,weaponElementPercents:{[element]:10}}))-base;
+          if(bonus>epsilon){s.castElement='element:'+name+'属性';break;}
+        }
+      }catch{/* This hint is optional; the exact evaluation retains its own validation. */}
+      function castValue(output){
         const numeric=output.catalogNumeric;
         const v=s.castNumeric
-          ? (numeric?.applied.includes(s.castMetric) && String(s.castMetric).startsWith(String(s.castId)+':')
-            ? numeric.values.find(item=>item.id===s.castMetric && !item.estimated)?.value : undefined)
+          ? (s.castMetric===s.castId+':duration'
+            ? numeric?.times?.find(t=>Number(t.definitionId)===Number(s.castId) && !t.conditional && t.seconds>0)?.seconds
+            : numeric?.applied.includes(s.castMetric) && String(s.castMetric).startsWith(String(s.castId)+':')
+              ? numeric.values.find(item=>item.id===s.castMetric && !item.estimated)?.value : undefined)
           : output[field];
         if(!Number.isFinite(v))throw Error('付与効果を算出できませんでした。');
         return v;
-      };
+      }
     }
     const current=official(st,inputs,s).stats;
     if (s.dps && s.critical && current.crit<100-epsilon) {

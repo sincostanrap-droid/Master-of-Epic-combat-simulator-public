@@ -367,6 +367,10 @@
       optimizerOneHitBuff(row) && '一撃限定',row.catalogInputs?.receivedEffect && row.note].filter(Boolean).join(' ／ ');
     return {requires,note};
   }
+  function skillProfile(s,rule,own){
+    const skill=rule.skillLabel||rule.wikiRow?.requirements?.[0]?.skill;
+    return Object.hasOwn(s.skillProfiles||{},skill)?s.skillProfiles[skill][own?'own':'external']:undefined;
+  }
   function conditions(rule,st,s) {
     const wiki=rule.wikiRow;
     if (isFood(rule)) return {};
@@ -390,9 +394,10 @@
         !techniqueMasteryCondition(wiki,st).ok)) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
     const override=Object.hasOwn(s.castOverrides||{},rule.id)?s.castOverrides[rule.id]:null;
-    const skill=override?.skill ?? (own ? +st.skillSim.skills[skillName] : s.casterSkill);
+    const profile=skillProfile(s,rule,own);
+    const skill=override?.skill ?? profile ?? (own ? +st.skillSim.skills[skillName] : s.casterSkill);
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
-    const input={skill:skill||0,magic:override?.magic ?? (own&&s.tech==='mixed'?s.ownMagic:s.casterMagic)};
+    const input={skill:skill||0,magic:override?.magic ?? (own?s.ownMagic ?? s.casterMagic:s.casterMagic)};
     if (area) input.receivedEffect=true;
     if (oneHit) input.singleStrike=true;
     if ([1570,14487,1632,347].includes(id)) input.assumeActivation=true;
@@ -536,7 +541,7 @@
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
       if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
           !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
-      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect && !Number.isFinite(s.castOverrides?.[rule.id]?.skill)){
+      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect && !Number.isFinite(s.castOverrides?.[rule.id]?.skill) && !Number.isFinite(skillProfile(s,rule,true))){
         const evaluate=numeric.bindCast?.(rule);
         if(evaluate)selfCasts.set(row,{evaluate});
       }
