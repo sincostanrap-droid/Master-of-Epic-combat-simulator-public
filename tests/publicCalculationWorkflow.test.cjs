@@ -18,7 +18,7 @@ const state={composite:[{name:'利用者の既存行',note:'保持',flatMagic:12
 const sandbox={structuredClone,state,combatBuffCatalogTransfer:null,reviewedBuffCatalogSelectedRule:()=>sandbox.rule,
  reviewedBuffCatalogInputs:()=>sandbox.inputs,reviewedBuffCatalogDefaultRow:ctx.reviewedBuffCatalogDefaultRow,
  normalizeCompositeRows:ctx.normalizeCompositeRows,renderCompositeTable(){},renderTagLinkSummary(){},renderShowcaseTab(){},calc(){},closeReviewedBuffCatalog(){}};
-vm.createContext(sandbox);vm.runInContext(source.slice(source.indexOf('function addReviewedBuffCatalogSelection()'),source.indexOf('function openReviewedBuffCatalog(')),sandbox);
+vm.createContext(sandbox);vm.runInContext(source.slice(source.indexOf('function evaluateReviewedCast('),source.indexOf('function reviewedBuffCatalogInputs()'))+'\n'+source.slice(source.indexOf('function addReviewedBuffCatalogSelection()'),source.indexOf('function openReviewedBuffCatalog(')),sandbox);
 const results=[];
 for(const [name,conditions,label,expected] of fixtures){
  const entry=index.entries.find(e=>e.name===name);assert.ok(entry);

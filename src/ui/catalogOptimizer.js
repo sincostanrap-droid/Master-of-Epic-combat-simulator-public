@@ -63,7 +63,7 @@
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
   const opt=(key,name)=>`<option value="${esc(key)}">${esc(name)}</option>`;
   const text=(id,content)=>{find(id).textContent=content;};
-  const exclusions=new Map(), pins=new Map();
+  const exclusions=new Map(), pins=new Map(), castOverrides=new Map();
   const sourceFields=new Map();
   let choices=null, sampleRows=[], source='current', imported=null, importId=0;
   let worker=null, ready=false, pending=null, serial=0, busy=false, initialized=false, timer, runStart, request,
@@ -90,12 +90,13 @@
   function settings() {
     return {
       objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
-      gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),weapon:val('Weapon'),
-      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),ownMagic:num('OwnMagic'),
+      gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
+      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),ownMagic:num('OwnMagic'),
       completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
       boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
       pins:Array.from(pins,([key,name])=>({key,name})),
+      castOverrides:Object.fromEntries([...castOverrides].map(([id,row])=>[id,{...row.values}])),
       conditions:Array.from(find('Conditions').children,row=>({
         key:row.children[0].value,op:row.children[1].value,value:row.children[2].valueAsNumber
       }))
@@ -216,10 +217,12 @@
     find('Downtime').disabled=find('DowntimeLabel').hidden;
     find('Complete').disabled=dps;
     find('SingleStrike').disabled=dps;
-    find('Quality').disabled=find('Enhancement').disabled=s.equipment!=='all';
+    find('Quality').disabled=find('Enhancement').disabled=find('MithrilElement').disabled=s.equipment!=='all';
     const goals=[...s.objectives,...s.conditions.map(c=>c.key)];
     find('ActionBox').hidden=!goals.includes('damage');
     find('CastBox').hidden=!goals.includes('castEffect');
+    find('Cast').disabled=find('CastBox').hidden;
+    find('CastMetric').disabled=find('CastBox').hidden||find('CastMetricBox').hidden;
     find('Skill').disabled=!['mixed','all'].includes(s.tech);
     find('OwnMagic').disabled=s.tech!=='mixed';
     find('Magic').disabled=!['own','all','mixed'].includes(s.tech);
@@ -229,7 +232,7 @@
     if (s.tech==='mixed') parts.push('自分は現在の技能・魔力 '+s.ownMagic+'、外部支援は技能 '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
     find('PetBoosts').hidden=!goals.includes('petExp');
     if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
-    if (goals.includes('castEffect')) parts.push('指定Buffは現在の技能と候補構成の魔力・装備で発動した場合の効果量。発動条件の充足は別途確認してください');
+    if (goals.includes('castEffect')) parts.push('指定Buffの効果量は現在の技能と候補構成の魔力・装備で比較します。個別の付与値は探索候補Buff用で、この指標には使いません');
     if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
     if (s.tech==='all') parts.push('付与スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
@@ -238,6 +241,7 @@
     if (['own','all','mixed'].includes(s.tech) && (s.boostStage>1 || s.manaStage>1))
       parts.push('Boost '+s.boostStage+'段階・アクムレイト マナ '+s.manaStage+'段階を仮定');
     if (s.minDuration>0) parts.push('時間不明は除外');
+    if (castOverrides.size) parts.push('個別の付与値 '+castOverrides.size+'件（新規Buffのみ）');
     text('Assumptions',parts.join(' ／ '));
   }
   function drawExcluded() {
@@ -282,6 +286,26 @@
     });
     return records;
   }
+  function editCastOverride(id,name) {
+    if (castOverrides.has(id)) return;
+    const host=find('CastOverrides'), row=document.createElement('fieldset'), legend=document.createElement('legend');
+    legend.textContent=name;row.append(legend);
+    const values={};castOverrides.set(id,{values});
+    for (const [key,label,max] of [['skill','付与時の実効スキル（持ち替え後）',214748.3647],['magic','付与時の魔力',1000]]) {
+      const wrap=document.createElement('label'),input=document.createElement('input');
+      wrap.textContent=label;input.type='number';input.min='0';input.max=String(max);
+      input.step='any';input.placeholder='既定値';
+      input.oninput=()=>{
+        if (input.value!=='' && input.validity.valid) values[key]=input.valueAsNumber;
+        else delete values[key];
+        markStale();
+      };
+      wrap.append(input);row.append(wrap);
+    }
+    const remove=document.createElement('button');remove.type='button';remove.textContent='個別設定を解除';
+    remove.onclick=()=>{castOverrides.delete(id);row.remove();markStale();refreshControls();};
+    row.append(remove);host.append(row);row.querySelector('input').focus();refreshControls();
+  }
   function findCandidates(offset=0) {
     const holder=find('Matches'), needle=catalogNorm(val('Find'));
     holder.replaceChildren();
@@ -310,6 +334,10 @@
         const btn=document.createElement('button');btn.type='button';btn.textContent=fix?'固定':'除外';
         btn.onclick=()=>selectPolicy(fix,key,fix?title.textContent:name,banKey);
         el.append(btn);
+      }
+      if (kind==='技・魔法' && key.startsWith('rule:')) {
+        const btn=document.createElement('button');btn.type='button';btn.textContent='付与値を指定';
+        btn.onclick=()=>editCastOverride(key.slice(5),name);el.append(btn);
       }
       holder.append(el);
     }
@@ -426,7 +454,7 @@
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
     const notes=[];
-    if (s.objectives.includes('castEffect')) notes.push(Array.from(find('Cast').options).find(o=>o.value===s.cast).textContent+'　＋'+fmt(stats.castEffect,1)+'（発動可能と仮定）');
+    if (s.objectives.includes('castEffect')) notes.push(Array.from(find('Cast').options).find(o=>o.value===s.cast).textContent+(s.castMetric?'・'+(find('CastMetric').selectedOptions[0]?.textContent||''):'')+'　'+fmt(stats.castEffect,1)+'（発動可能と仮定）');
     if (Number.isFinite(stats.petExp) && (s.objectives.includes('petExp')||s.conditions.some(c=>c.key==='petExp')))
       notes.push('ペット経験値　装備・BRE '+stats.petOwner.toFixed(2)+'倍 × 一時補正 '+stats.petTemporary.toFixed(2)+'倍 × ペット側 '+stats.petDirect.toFixed(2)+'倍 → '+stats.petRaw.toFixed(2)+'倍'+(stats.petRaw>=20?'（上限到達・評価は20.00倍）':'')+'。表示前の倍率で計算。');
     if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
@@ -487,7 +515,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-npc1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-dot1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -634,6 +662,28 @@
       if (top<88 || top>innerHeight-140) panel.scrollIntoView({block:'start'});
     } catch(error) {fail(error.message);}
   }
+  let castGeneration=0;
+  async function refreshCastMetrics() {
+    const generation=++castGeneration, pick=val('Cast'), box=find('CastMetricBox'), select=find('CastMetric');
+    select.replaceChildren();box.hidden=!pick.startsWith('numeric:');select.required=!box.hidden;
+    select.disabled=box.hidden||find('CastBox').hidden;
+    if(box.hidden){text('CastHelp','');return;}
+    text('CastHelp','比較できる効果を確認中…');
+    const rule=REVIEWED_BUFF_CATALOG_PHASE1.find(r=>r.id===pick.slice(8));
+    try{
+      const numeric=MOE_BUFF_NUMERIC_REGISTRATION;
+      if (!numeric.ready(rule)) await numeric.prepare(rule);
+      if (generation!==castGeneration) return;
+      const evaluate=numeric.bindCast(rule);
+      const output=evaluate?.({skill:100,magic:100,world:0,casterEquipment:'own'});
+      const entries=output?.catalogNumeric?.values?.filter(v=>!v.estimated && v.value>=0 &&
+        output.catalogNumeric.applied.includes(v.id) && String(v.id).startsWith(String(rule.wikiRow.internalId)+':')) || [];
+      select.innerHTML=opt('','比較する効果を選ぶ')+entries.map(v=>opt(v.id,v.name+(v.unit?'（'+v.unit+'）':''))).join('');
+      if (entries.length===1) select.value=entries[0].id;
+      text('CastHelp',entries.length?'付与された数値を比較します。条件付き・未解析の効果は対象外です。':'このBuffには確認済みの比較可能な効果がありません。');
+      markStale();
+    }catch{if(generation===castGeneration)text('CastHelp','効果量のデータを読み込めませんでした。');}
+  }
   function init() {
     const template=find('Template');
     root.append(template.content.cloneNode(true));
@@ -651,6 +701,15 @@
     for (const key of ['Pets','Food','Tech']) find(key).insertAdjacentHTML('beforeend',
       opt('registered','登録済みのみ')+opt('current','現在ONを固定')+opt('none','使わない'));
     find('Enhancement').innerHTML=Array.from({length:8},(_,i)=>opt(i,i?'＋'+i:'なし')).join('');
+    find('MithrilElement').innerHTML=opt('0','なし')+Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames)
+      .flatMap(([id,name])=>Array.from({length:5},(_,i)=>opt(Number(id)*10+i+1,name+' +'+(i+1)+'（+'+2*(i+1)+'%）'))).join('');
+    const castMenu=find('Cast'), defaults=new Set([...castMenu.options].map(o=>o.value));
+    const more=document.createElement('optgroup');more.label='Buff登録と共通の候補';
+    more.innerHTML=REVIEWED_BUFF_CATALOG_PHASE1.filter(rule=>!defaults.has(rule.id) && rule.category!=='食べ物Buff' &&
+      rule.wikiPlayerKey && rule.wikiRow?.internalId && !rule.wikiRow.isAttack && rule.wikiTimeStatus?.kind!=='instant')
+      .map(rule=>opt('numeric:'+rule.id,rule.name)).join('');
+    castMenu.append(more);
+    castMenu.addEventListener('change',refreshCastMetrics);
     find('Form').onsubmit=run;
     find('Source').onchange=switchSource;
     find('File').onchange=()=>{const file=find('File').files[0];if (file) importBuild(file);};

@@ -114,7 +114,11 @@
   }
   function toRow(item, settings, slot) {
     const grade = settings.quality === 'HG_MG' ? 'HG_MG' : 'raw';
-    return {...catalogEquipmentToRow(item, grade, settings.enhancement || 0, slot, lookup), enabled:true};
+    const row={...catalogEquipmentToRow(item, grade, settings.enhancement || 0, slot, lookup), enabled:true};
+    const mithril=MOE_EQUIPMENT_BUFF_NUMERICS;
+    const element=mithril.normalizeElement(settings.mithrilElement);
+    if (element && item.category==='weapon' && mithril.mithrilWeapon(row)) row.mithrilElement=element;
+    return row;
   }
   function groupKeys(row) {
     return [...new Set([buffGroupName(row), ...activeBuffGroupTags(row)].filter(Boolean).map(k => k.toLowerCase()))];
@@ -240,6 +244,12 @@
       const hint = row ? equipmentHint(row,s) : MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId)
         ? equipmentHint(toRow(item,s,slots[i]),s) : getHint(item);
       const base = {...hint.body};
+      const mithril=MOE_EQUIPMENT_BUFF_NUMERICS;
+      const element=mithril.normalizeElement(row ? row.mithrilElement : s.mithrilElement);
+      if (element && isWeapon && mithril.mithrilWeapon(row || item)) {
+        const key='element:'+mithril.elementNames[Math.floor(element/10)]+'属性';
+        base[key]=(base[key]||0)+2*(element%10);
+      }
       const boost=boosts[row?equipmentEffectId(row):item.technicId];
       if(boost)for(const [k,[v,pre]] of Object.entries(boost)){
         if(k!=='petExp'&&!(pre&&s.world===1)&&!hint.bonus?.effects[k])base[k]=v*100;
@@ -379,9 +389,10 @@
     if (own && (!req.length || id!==14487 && !skillOK(req,st.skillSim.skills) ||
         !techniqueMasteryCondition(wiki,st).ok)) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
-    const skill=own ? +st.skillSim.skills[skillName] : s.casterSkill;
+    const override=Object.hasOwn(s.castOverrides||{},rule.id)?s.castOverrides[rule.id]:null;
+    const skill=override?.skill ?? (own ? +st.skillSim.skills[skillName] : s.casterSkill);
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
-    const input={skill:skill||0,magic:own&&s.tech==='mixed'?s.ownMagic:s.casterMagic};
+    const input={skill:skill||0,magic:override?.magic ?? (own&&s.tech==='mixed'?s.ownMagic:s.casterMagic)};
     if (area) input.receivedEffect=true;
     if (oneHit) input.singleStrike=true;
     if ([1570,14487,1632,347].includes(id)) input.assumeActivation=true;
@@ -499,7 +510,7 @@
     for (const rule of rules.values()) {
       if (used.has(rule.id)) {skip('同じ登録データを優先');continue;}
       if (!(isFood(rule)?s.food==='all':['all','own','mixed'].includes(s.tech))) {skip('選択範囲外');continue;}
-      if(!s.petGoal && [10049,12338].includes(rule.wikiRow?.internalId))continue;
+      if(!s.petGoal && [10049,12338].includes(rule.wikiRow?.internalId)) {skip('ペット経験値の比較時のみ');continue;}
       const inputs=conditions(rule,st,s);
       if (inputs) candidates.push({rule,inputs});
       else skip(s.tech==='own'?'攻撃技・即時・対象外・必要条件不足':'攻撃技・即時・自身への効果の対象外');
@@ -511,17 +522,21 @@
     const numeric=MOE_BUFF_NUMERIC_REGISTRATION;
     const prepare=numeric.prepareSequence?.(candidates.map(c=>c.rule)) || numeric.prepare;
     let count=0;
-    for (const {rule,inputs} of candidates) {
+    for (const {rule} of candidates) {
       if (!(++count%40)) progress('Buffの効果量と時間を計算中',count,candidates.length);
       if (!numeric.ready(rule)) await prepare(rule);
       if (!numeric.ready(rule)) throw Error('Buff計算データがありません。'+rule.name);
+      // Loading numeric data also installs this rule's input defaults. Apply
+      // them on the first run just as on a warm Worker.
+      const inputs=conditions(rule,st,s);
+      if (!inputs) {skip('発動条件を満たしません');continue;}
       const effect=rule.evaluate(inputs);
       if (effect.catalogNumericError || effect.catalogNumericDeferred) {skip('効果量未確定');continue;}
       const row={...reviewedBuffCatalogDefaultRow(),...effect,enabled:true,
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
       if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
           !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
-      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect){
+      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect && !Number.isFinite(s.castOverrides?.[rule.id]?.skill)){
         const evaluate=numeric.bindCast?.(rule);
         if(evaluate)selfCasts.set(row,{evaluate});
       }

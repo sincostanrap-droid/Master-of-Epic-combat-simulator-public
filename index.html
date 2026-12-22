@@ -1694,7 +1694,7 @@ MoE固有の主な仮定:
             <h3>何を優先するか</h3>
             <label class="coMainGoal">第1目標<select id="coPrimary"></select></label>
             <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option></select></label>
-            <label id="coCastBox" hidden>発動時の効果を比較する技<select id="coCast"></select></label>
+            <div id="coCastBox" hidden><label>発動時の効果を比較する技<select id="coCast"></select></label><label id="coCastMetricBox" hidden>比較する効果<select id="coCastMetric"></select></label><p id="coCastHelp" class="coNote" aria-live="polite"></p></div>
             <p id="coGoalNote" hidden></p>
             <div id="coPetBoosts" hidden>
               <h3>ペット経験値の一時補正</h3>
@@ -1761,15 +1761,17 @@ MoE固有の主な仮定:
               <summary>品質・付与者・チャージ・除外の設定</summary>
               <div class="coPair">
                 <label>新規装備の品質<select id="coQuality"><option value="raw">通常</option><option value="HG_MG">HG / MG を仮定</option></select></label>
-                <label>ミスリル強化<select id="coEnhancement"></select></label>
+                <label>通常のミスリル強化<select id="coEnhancement"></select></label>
+                <label>新規ミスリル武器の属性強化<select id="coMithrilElement"></select></label>
                 <label>装備の性別条件<select id="coGender"><option value="">男女の混在を禁止</option><option value="男">男性</option><option value="女">女性</option></select></label>
                 <label>Boost<select id="coBoostStage"><option value="1">1段階（+5%）</option><option value="2">2段階（+10%）</option><option value="3">3段階（+20%）</option><option value="4">4段階（+40%）</option><option value="5">5段階（+80%）</option></select></label>
                 <label>アクムレイト マナ<select id="coManaStage"><option value="1">1段階</option><option value="2">2段階</option><option value="3">3段階</option><option value="4">4段階</option></select></label>
                 <label>新規ペットのLv<input id="coLevel" type="number" min="1" max="150" step="1" value="150" required></label>
-                <label>付与スキル値（外部・理論値）<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
-                <label>自分の付与魔力（併用時）<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
-                <label>付与時の魔力（併用時は外部）<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+                <label>外部Buffの既定スキル値<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
+                <label>自己Buffの魔力（併用時）<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+                <label>Buffの魔力（併用時は外部用）<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
               </div>
+              <p class="coNote">個別の付与値は下の名前検索から設定できます。空欄は既定値を使用し、登録済みBuffと装備は変更しません。属性強化は新規の対象武器に指定した属性を適用します。</p>
               <p class="coNote">新規の技は選択段階に到達した状態を仮定します。チャージ中の時間や消費は含みません。登録分は元の段階を維持します。</p>
               <label class="coCheck"><input id="coParallel" type="checkbox" checked>大規模な探索は端末に応じて最大2並列で実行</label>
               <label class="coCheck"><input id="coComplete" type="checkbox" checked>戦闘能力の計算が不完全な外部Buffを除外</label>
@@ -1778,9 +1780,10 @@ MoE固有の主な仮定:
               <p class="coNote">装備・Buff登録の固定と除外を引き継ぎます。全装備の検索では装備カタログの固定・除外も反映します。</p>
             </details>
             <details id="coPicker">
-              <summary>名前で装備・Buffを固定／除外</summary>
+              <summary>名前で固定・除外／Buffごとの付与値</summary>
               <label>名前の一部を入力<input id="coFind" type="search" autocomplete="off" placeholder="例　鴉天狗、カンフー"></label>
               <div id="coMatches"></div>
+              <div id="coCastOverrides"></div>
             </details>
             <div id="coExclusions"></div>
           </section>
@@ -1889,7 +1892,7 @@ MoE固有の主な仮定:
 <script src="./src/domain/equipmentEffectFacetCatalog.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/domain/equipmentCandidatePolicy.js?v=1" defer></script>
 <script src="./src/domain/equipmentSearchSpecification.js?v=20261003-pet-search" defer></script>
-<script src="./src/ui/catalogSpecialization.js?v=20261102-selection-fix" defer></script>
+<script src="./src/ui/catalogSpecialization.js?v=20261222-dot1" defer></script>
 <script src="./src/domain/catalogSort.js?v=20261018-all-display-precision" defer></script>
 <script src="./src/ui/catalogRows.js?v=20261018-all-display-precision" defer></script>
 <script src="./src/ui/catalogResults.js?v=20261007-weapon-destination" defer></script>
@@ -1975,6 +1978,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261222-npc1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261222-dot1" defer></script>
 </body>
 </html>

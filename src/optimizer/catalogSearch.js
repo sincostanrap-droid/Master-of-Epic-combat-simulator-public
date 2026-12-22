@@ -10,6 +10,16 @@
     const s={equipment:'all',food:'all',tech:'all',pets:'all',maxSlots:24,maxPets:3,objectives:['attack','hp','slots'],
       conditions:[],budget:10,petLevel:150,minDuration:0,casterSkill:100,casterMagic:100,quality:'raw',enhancement:0,
       weapon:'',gender:'',requireSkills:false,minutes:3,renew:'once',downtime:null,critical:false,...raw};
+    const overrides=Object.create(null);
+    for (const [key,row] of Object.entries(s.castOverrides||{})) {
+      const valid={};
+      for (const [field,max] of [['skill',214748.3647],['magic',1000]]) {
+        const value=row?.[field];
+        if (Number.isFinite(value) && value>=0 && value<=max) valid[field]=value;
+      }
+      if (Object.keys(valid).length) overrides[key]=valid;
+    }
+    s.castOverrides=overrides;
     s.objectives=[...new Set(s.objectives.filter(Boolean))];
     if (!s.objectives.length) throw Error('目的を選択してください。');
     s.sustained=s.objectives.includes('sustainedDps');
@@ -18,7 +28,11 @@
     const targets=[...s.objectives,...s.conditions.map(c=>c.key)];
     s.petGoal=targets.includes('petExp');
     s.boostGoal=s.petGoal||targets.some(k=>k.startsWith('element:'));
-    if(targets.includes('castEffect'))s.castTarget=s.cast;
+    if(targets.includes('castEffect')){
+      s.castTarget=s.cast?.startsWith('numeric:')?s.cast.slice(8):s.cast;
+      s.castNumeric=!!s.cast?.startsWith('numeric:');
+      if(s.castNumeric && !s.castMetric)throw Error('比較するBuffの効果を選んでください。');
+    }
     s.magicAction=MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.family==='magic';
     s.techniqueAction=!!inputs.attackType && inputs.attackType!=='attack';
     s.offense=s.dps || [...s.objectives,...s.conditions.map(c=>c.key)].some(k=>k==='attack'||k==='damage');
@@ -331,7 +345,7 @@
       const fields={'senki-kaihou':'flatAttack',berserk:'flatAttack',vigor:'flatAttack',enlighten:'extraHit',quickening:'extraAvoid','spirit-guard':'extraAC','blood-rush':'extraHP','mind-rush':'extraMP','reviewed-manual-904':'flatMagic'};
       const rule=REVIEWED_BUFF_CATALOG_PHASE1.find(r=>r.id===s.castTarget);
       const field=fields[s.castTarget],numeric=MOE_BUFF_NUMERIC_REGISTRATION;
-      if(!rule||!field)throw Error('効果量を比較する技を選んでください。');
+      if(!rule||(!field&&!s.castNumeric))throw Error('効果量を比較する技を選んでください。');
       if(!numeric.ready(rule))await numeric.prepare(rule);
       const evaluate=numeric.bindCast(rule);
       if(!evaluate)throw Error('指定技の計算式を読み込めません。');
@@ -340,7 +354,12 @@
       const skill=+st.skillSim.skills[s.castSkill]||0;
       if(s.world===1 && s.castId===11228)throw Error('仙気解放はWar Ageでは無効です。');
       s.evaluateCast=(active,m)=>{
-        const v=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)})[field];
+        const output=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',equipmentBuffRows:castEquipmentBuffRows(active.equipment,s.world)});
+        const numeric=output.catalogNumeric;
+        const v=s.castNumeric
+          ? (numeric?.applied.includes(s.castMetric) && String(s.castMetric).startsWith(String(s.castId)+':')
+            ? numeric.values.find(item=>item.id===s.castMetric && !item.estimated)?.value : undefined)
+          : output[field];
         if(!Number.isFinite(v))throw Error('付与効果を算出できませんでした。');
         return v;
       };
