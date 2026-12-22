@@ -95,15 +95,20 @@
       earth:'earthRes',neutral:'neutralRes'})[k]||k);
     const caps=rawKeys.map(k=>MOE_ORDERED_STATS.fields.find(f=>f[0]===k)?.[5]??Infinity);
     const hitCeiling=(Math.max(0,+inputs.targetEvasion||0)+45)*99/58-45;
-    const initial=dims.map(k=>value(baseline,k) || 0);
+    // Compare products in log space. Final results use the resolved active rows.
+    const scaleValue=(k,v)=>k==='petExp'?100*Math.log(Math.max(1e-8,v)):v;
+    const petIdx=dims.indexOf('petExp');
+    if(petIdx>=0)caps[petIdx]=scaleValue('petExp',20);
+    const initial=dims.map(k=>scaleValue(k,value(baseline,k) || 0));
     const objectives=s.objectives.map((k,i)=>({idx:dims.indexOf(k),factor:sign(k)*[1,.025,.0005][i]}));
-    const needs=s.conditions.map(c=>({...c,idx:dims.indexOf(c.key)}));
+    const needs=s.conditions.map(c=>({...c,value:scaleValue(c.key,c.value),idx:dims.indexOf(c.key)}));
     const slotIdx=dims.indexOf('slots'),delayIdx=dims.indexOf('delay');
     const shortIdx=dims.indexOf('shortening'), skill=s.weapon || st.skillSim.weaponSkill;
     const dpsWeight=objectives.filter(a=>dims[a.idx]==='attackDps'||dims[a.idx]==='sustainedDps')
       .reduce((total,a)=>total+a.factor,0);
     function vector(effects,cost=0) {
       const a=dims.map(k=>projection(effects,k,baseline,inputs,action,s.castSkill));
+      if(petIdx>=0)a[petIdx]=100*Math.log1p((effects.petExp||0)/100);
       if (shortIdx!==-1) a[shortIdx]=Math.max(effects['shorten:全武器']||0,effects['shorten:'+skill]||0);
       if (slotIdx!==-1) a[slotIdx]=cost;
       return a;
@@ -341,7 +346,7 @@
     const conflicts=(a,b)=>a.tokens.some(t=>b.tokens.includes(t)) || (a.identity && a.identity===b.identity);
     function alternatives(anchor,scanAll) {
       const at=dims.map((k,i)=>value(anchor.stats,k)===caps[i] && anchor.raw?.[rawKeys[i]]>caps[i] ?
-        anchor.raw[rawKeys[i]] : value(anchor.stats,k) || 0), moves=[],seen=new Set();
+        anchor.raw[rawKeys[i]] : scaleValue(k,value(anchor.stats,k) || 0)), moves=[],seen=new Set();
       const shortlist=scanAll ? body : reduce();
       for (const i of [cmIdx,csIdx,attackPctIdx,dmgIdx,msIdx,asIdx,mhIdx]) if (i>=0)
         at[i]=anchor.gear.concat(anchor.buffs).reduce((sum,e)=>sum+(e?.total[i]||0),0);

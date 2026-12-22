@@ -1696,6 +1696,14 @@ MoE固有の主な仮定:
             <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option></select></label>
             <label id="coCastBox" hidden>発動時の効果を比較する技<select id="coCast"></select></label>
             <p id="coGoalNote" hidden></p>
+            <div id="coPetBoosts" hidden>
+              <h3>ペット経験値の一時補正</h3>
+              <label class="coCheck"><input id="coPetSand" type="checkbox">砂（×1.10）</label>
+              <label class="coCheck"><input id="coPetAll" type="checkbox">ラブペットALL（×1.50）</label>
+              <label class="coCheck"><input id="coPetLove" type="checkbox">ラブペット無印（ペット側 ＋0.20）</label>
+              <label class="coCheck"><input id="coPetDX" type="checkbox">ラブペットDX（ペット側 ＋1.00）</label>
+              <p>使用中の補正を選択してください。リミット スペルとラブ ウィップは「技・魔法など」から探索します。</p>
+            </div>
             <div class="coPair">
               <label>同点時の第2目標<select id="coSecondary"></select></label>
               <label>同点時の第3目標<select id="coThird"></select></label>
@@ -1967,6 +1975,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261222-goals1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261222-petexp1" defer></script>
 </body>
 </html>

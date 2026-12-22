@@ -38,6 +38,8 @@
       !MOE_BUFF_NUMERIC_REGISTRATION.areaChild?.[w?.internalId] && ![509,511,513].includes(w?.internalId);
   }
   function restricted(item){
+    const id=Number(item?.officialId||String(item?.catalogId||'').match(/^official-\w+-(\d+)$/)?.[1]);
+    if((id>=18335&&id<=18347)||(id>=21820&&id<=21824)||(id>=21853&&id<=22014))return true;
     const text=((item?.name||'')+' '+(item?.info||item?.description||'')).normalize('NFKC').replace(/\s/g,'');
     return !!item?.npcOnly || /フューチャーノア|青の廟堂内でのみ|NPC専用|NPC用装備|モンスター専用|プレイヤー装備不可|^▲/i.test(text);
   }
@@ -46,7 +48,8 @@
   }
   function boostStats(rows,m,s){
     const stats={},seen=new Set();
-    let owner=1,pet=1;
+    let owner=1,pet=1+(s.petLove ? 0.2:0)+(s.petDX?1:0);
+    const temporary=(s.petSand?1.1:1)*(s.petAll?1.5:1);
     for(let i=2;i<=6;i++)stats['element:'+'無火水風地'[i-2]+'属性']=m.weaponElementPercents?.[i]||0;
     for(const row of rows){
       if(!row.enabled||row.excluded||row._suppressedByGroup)continue;
@@ -58,7 +61,7 @@
           if(pre&&s.world===1)continue;
           if(key!=='petExp')stats[key]=Math.fround(stats[key]+v*100);
           else if(id===10049||id===12338)pet=Math.fround(pet+v);
-          else owner=Math.fround(owner+v);
+          else owner=Math.fround(owner*(1+v));
         }
       }
       for(const e of row.extraEffects||[]){
@@ -66,8 +69,9 @@
         if(e.key==='elementDamagePct' && key in stats && !def?.[key])stats[key]=Math.fround(stats[key]+Number(e.value));
       }
     }
-    stats.petOwner=(owner-1)*100;stats.petDirect=(pet-1)*100;
-    stats.petExp=(Math.fround(owner*pet)-1)*100;
+    stats.petOwner=owner;stats.petDirect=pet;stats.petTemporary=temporary;
+    stats.petRaw=Math.fround(owner*pet*temporary);
+    stats.petExp=Math.min(20,stats.petRaw);
     return stats;
   }
   function choices() {
@@ -214,7 +218,7 @@
       const base = {...hint.body};
       const boost=boosts[row?equipmentEffectId(row):item.technicId];
       if(boost)for(const [k,[v,pre]] of Object.entries(boost)){
-        if(!(pre&&s.world===1)&&!hint.bonus?.effects[k])base[k]=v*100;
+        if(k!=='petExp'&&!(pre&&s.world===1)&&!hint.bonus?.effects[k])base[k]=v*100;
       }
       if (!row && item.category!=='weapon' && (s.quality==='HG_MG' || s.enhancement)) {
         base.ac=(base.ac||0)+catalogItemWithQuality(item,s.quality,s.enhancement).armorClass-(+item.armorClass||0);
@@ -235,6 +239,11 @@
       if (fixed) {
         if (locked.has(i)) throw Error(slot+' に固定装備が複数あります。');
         locked.set(i,entry);
+      }
+      if(s.petGoal && boost?.petExp && !(s.world===1&&boost.petExp[1])){
+        const group=MOE_EQUIPMENT_BUFF_NUMERICS.nativeGroup({clientBuffDefinitionId:entry.grants})?.[0]||entry.grants;
+        const b=entry.bonuses[0]||{groups:[],effects:{},cost:1};
+        entry.bonuses=[{...b,groups:[...b.groups,'pet-owner:'+group],effects:{...b.effects,petExp:boost.petExp[0]*100}}];
       }
       if (origin==='saved' && id) registered.add(i+':'+id);
       pool[i].push(entry);

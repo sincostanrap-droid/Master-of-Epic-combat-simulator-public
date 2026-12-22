@@ -49,7 +49,7 @@
   const num=id=>val(id)===''?null:Number(val(id));
   const checked=id=>find(id).checked;
   const esc=value=>escapeHtml(String(value??''));
-  const labels={attack:'攻撃力',damage:'1回のダメージ',castEffect:'指定Buffの効果量',petExp:'ペット経験値増加（推定）',...Object.fromEntries([... '火水風地無'].map(x=>['element:'+x+'属性',x+'属性強化'])),attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
+  const labels={attack:'攻撃力',damage:'1回のダメージ',castEffect:'指定Buffの効果量',petExp:'ペット経験値倍率',...Object.fromEntries([... '火水風地無'].map(x=>['element:'+x+'属性',x+'属性強化'])),attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
     magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',weight:'最大所持重量',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
     shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
     wind:'耐風属性',neutral:'耐無属性',slots:'Buff枠',pets:'自分のペット',hitRate:'命中率'};
@@ -57,9 +57,9 @@
   const objectives=()=>['Primary','Secondary','Third'].map(val).filter(Boolean);
   const label=k=>labels[k] || (k.startsWith('skill:')?k.slice(6)+'強化':k);
   const stat=(o,k)=>k.startsWith('skill:') ? (o?.[k] || 0) : o?.[k];
-  const unit=k=>k.startsWith('element:') || k==='petExp' ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
-  const digits=k=>['hp','mp','st','slots','pets'].includes(k)?0:1;
-  const format=(k,n)=>Number.isFinite(n)?fmt(n,digits(k))+unit(k):'—';
+  const unit=k=>k==='petExp'?'倍':k.startsWith('element:') ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
+  const digits=k=>k==='petExp'?2:['hp','mp','st','slots','pets'].includes(k)?0:1;
+  const format=(k,n)=>Number.isFinite(n)?(k==='petExp'?n.toFixed(2):fmt(n,digits(k)))+unit(k):'—';
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
   const opt=(key,name)=>`<option value="${esc(key)}">${esc(name)}</option>`;
   const text=(id,content)=>{find(id).textContent=content;};
@@ -82,7 +82,7 @@
     const [metric,comparison,input,remove]=row.children;
     metric.value=key;comparison.value=op;input.value=value;
     metric.onchange=()=>{comparison.value=direction(metric.value)<0?'lte':'gte';};
-    remove.onclick=()=>{row.remove();markStale();};
+    remove.onclick=()=>{row.remove();markStale();refreshControls();};
     find('Conditions').append(row);
     markStale();
     if (value==='') input.focus();
@@ -91,7 +91,7 @@
     return {
       objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),weapon:val('Weapon'),
-      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),requireSkills:false,action:val('Action'),cast:val('Cast'),ownMagic:num('OwnMagic'),
+      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),ownMagic:num('OwnMagic'),
       completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
       boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
@@ -227,7 +227,8 @@
     find('Level').disabled=s.pets!=='all';
     const parts=[];
     if (s.tech==='mixed') parts.push('自分は現在の技能・魔力 '+s.ownMagic+'、外部支援は技能 '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
-    if (goals.includes('petExp')) parts.push('飼い主側は加算と仮定し、ペット側の倍率と乗算。対象は自分のペット1体。行動制限や最終レベル増分は含みません');
+    find('PetBoosts').hidden=!goals.includes('petExp');
+    if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
     if (goals.includes('castEffect')) parts.push('指定Buffは現在の技能と候補構成の魔力・装備で発動した場合の効果量。発動条件の充足は別途確認してください');
     if (goals.includes('damage') && s.action) parts.push(find('Action').selectedOptions[0].textContent+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
@@ -427,7 +428,7 @@
     const notes=[];
     if (s.objectives.includes('castEffect')) notes.push(Array.from(find('Cast').options).find(o=>o.value===s.cast).textContent+'　＋'+fmt(stats.castEffect,1)+'（発動可能と仮定）');
     if (Number.isFinite(stats.petExp) && (s.objectives.includes('petExp')||s.conditions.some(c=>c.key==='petExp')))
-      notes.push('ペット経験値　飼い主側 '+fmt(1+stats.petOwner/100,2)+'倍 × ペット側 '+fmt(1+stats.petDirect/100,2)+'倍 → 合計 ＋'+fmt(stats.petExp,1)+'%（推定）');
+      notes.push('ペット経験値　装備・BRE '+stats.petOwner.toFixed(2)+'倍 × 一時補正 '+stats.petTemporary.toFixed(2)+'倍 × ペット側 '+stats.petDirect.toFixed(2)+'倍 → '+stats.petRaw.toFixed(2)+'倍'+(stats.petRaw>=20?'（上限到達・評価は20.00倍）':'')+'。表示前の倍率で計算。');
     if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
     if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps'].includes(k)) && current.crit<100-1e-6)
       notes.push('比較元はクリ率上昇量が100%未満のため、クリティカル連打でのダメージとDPSを表示していません。');
@@ -486,7 +487,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-goals1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-petexp1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
