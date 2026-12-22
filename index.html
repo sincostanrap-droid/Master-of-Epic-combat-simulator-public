@@ -139,6 +139,7 @@ MoE固有の主な仮定:
       <details><summary>対象へのデバフ（付与済み）</summary>
         <label>対象の被クリティカル率上昇（ポイント）<input id="targetCritBonusPct" type="number" min="0" max="100" step="0.1" value="0"></label>
         <label>対象の被ダメージ上昇（%）<input id="targetDamageTakenPct" type="number" min="0" max="100" step="0.1" value="0"></label>
+        <label><input id="targetDamageTakenOnce" type="checkbox">被ダメージ上昇は次の1ヒットのみ</label>
       </details>
       <label id="targetResistanceRow" hidden><span id="targetResistanceLabel">対象の耐性</span><input id="targetResistance" type="number" min="0" step="0.1" value="0"></label>
       <label id="techniqueHpRow" hidden>使用者の残りHP（%）<input id="techniqueHpPercent" type="number" min="0" max="100" step="0.1" value="100"></label>
@@ -1700,10 +1701,10 @@ MoE固有の主な仮定:
             <label id="coActionBox" hidden>ダメージを比較する技<select id="coAction"><option value="">比較元の攻撃を使用</option><option value="heavy">ヘビー クラッシュ（武器重量で計算）</option></select></label>
             <details id="coTargetDebuffs"><summary>対象へのデバフ（任意）</summary>
               <div class="coPair">
-                <label>対象の被クリティカル率<select id="coTargetCrit"><option value="">比較元の設定</option><option value="0">なし</option><option value="60">フローズン ビーム（+60ポイント）</option><option value="50">スノー ストーム（+50ポイント）</option></select></label>
-                <label>対象の被ダメージ<select id="coTargetTaken"><option value="">比較元の設定</option><option value="0">なし</option><option value="50">アーリー スラスト（+50%）</option><option value="25">冷凍弾（+25%）</option></select></label>
+                <label>対象の被クリティカル率<select id="coTargetCrit"><option value="">比較元の設定</option><option value="0">なし</option><option value="387" data-amount="60">フローズン ビーム（+60ポイント）</option><option value="24" data-amount="55">バッシュ（ガード成功時のカウンター）（+55ポイント）</option><option value="8974" data-amount="50">スノー ストーム（+50ポイント）</option><option value="9457" data-amount="45">シー ウィークネス（+45ポイント）</option><option value="2945" data-amount="30">フローズン アロー（+30ポイント）</option><option value="2840" data-amount="100">アイス ゾーン（+100ポイント）</option><option value="14496" data-amount="100">アビス ゲイズ（+100ポイント）</option><option value="14688" data-amount="50">カースド ゲイズ（+50ポイント）</option><option value="14444" data-amount="50">ギャンブル ダイス Ⅴ（+50ポイント）</option><option value="14445" data-amount="50">ギャンブル ダイス Ⅵ（+50ポイント）</option><option value="14597" data-amount="50">超ギャンブル ダイス Ⅵ（+50ポイント）</option><option value="1548" data-amount="30">咆哮（+30ポイント）</option><option value="8718" data-amount="50">コング ロア（+50ポイント）</option><option value="8921" data-amount="50">ルプシカ（+50ポイント）</option><option value="11277" data-amount="30">フリージング シュート（+30ポイント）</option></select></label>
+                <label>対象の被ダメージ<select id="coTargetTaken"><option value="">比較元の設定</option><option value="0">なし</option><optgroup label="効果中の全ヒット"><option value="10748" data-amount="40">オープニング ギャンビット（+40%）</option><option value="9054" data-amount="25">アイスメイク・銀世界（+25%）</option><option value="14695" data-amount="25">冷凍弾（+25%）</option><option value="11488" data-amount="20">酩酊（+20%）</option><option value="11358" data-amount="50">ブラックマジック エンハンス（召喚ペット対象）（+50%）</option></optgroup><optgroup id="coTargetTakenOnceOptions" label="次の1ヒットのみ（DPS比較では選択不可）"><option value="once:10772" data-amount="50">アーリー スラスト（+50%）</option><option value="once:7826" data-amount="100">カースド スクラッチ（+100%）</option><option value="once:13520" data-amount="20">第20回記念のスタンプ（+20%）</option></optgroup></select></label>
               </div>
-              <p class="coNote">すでに対象に付与され、持続している前提です。自分のBuff枠は使いません。被クリ率の効果はアタックのみです。</p>
+              <p class="coNote">すでに対象に付与されている前提です。選んだ2種類の効果だけを反映し、自分のBuff枠は使いません。被クリ率はアタックのみ、被ダメージの「次の1ヒットのみ」は単発ダメージ比較専用です。</p>
             </details>
             <div id="coCastBox" hidden>
               <input type="hidden" id="coCast"><input type="hidden" id="coCastMetric">

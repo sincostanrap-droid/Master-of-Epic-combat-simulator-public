@@ -162,14 +162,18 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     catch { return 0; }
   })();
   const selectedTargetTaken = Math.max(0, Math.min(100, Number(inputs.targetDamageTakenPct)||0));
+  const targetTakenOnce=inputs.targetDamageTakenOnce===true||inputs.targetDamageTakenOnce==='true';
+  const selectedOngoingTaken=targetTakenOnce?0:selectedTargetTaken;
   const selectedTargetCrit = Math.max(0, Math.min(100, Number(inputs.targetCritBonusPct)||0))/100;
   const npcDamageTakenMultiplier = (() => {
     try {
       const existing=+(globalThis.MOE_NPC_EFFECT_SLOTS?.getDamageTakenMultiplier?.() || 1);
-      return selectedTargetTaken>0 ? Math.max(existing,1+selectedTargetTaken/100) : existing;
+      return selectedOngoingTaken>0 ? Math.max(existing,1+selectedOngoingTaken/100) : existing;
     }
-    catch { return 1+selectedTargetTaken/100; }
+    catch { return 1+selectedOngoingTaken/100; }
   })();
+  const firstHitTargetMultiplier=targetTakenOnce && selectedTargetTaken>0
+    ? Math.max(npcDamageTakenMultiplier,1+selectedTargetTaken/100) : npcDamageTakenMultiplier;
   const targetDefenseBeforeScenario = Math.max(0, baseTargetAC + npcAcDelta);
   // Optional, explicit combat trial. Ordinary calculations keep their exact
   // existing path; the trial applies the new debuff after current modifiers.
@@ -227,13 +231,13 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
 
   const basePostMultiplier = (st.post || []).filter(r => r.enabled && !r.excluded).reduce((p, r) => p * (+r.value || 1), 1);
   // NPCの被ダメージ倍率は、既存の外枠補正と同じ計算位置で乗算する。
-  const postMultiplier = basePostMultiplier * npcDamageTakenMultiplier;
+  const postMultiplier = basePostMultiplier * firstHitTargetMultiplier;
 
   const technique=globalThis.MOE_TECHNIQUE_DAMAGE?.get(inputs.attackType);
   let techniqueContext=technique ? {
     skill:skill(technique.skillName),attack:atk,conversionAttack:conversionAtk,hit:playerHit,magic:stats.magic,defense,
     targetDefense:ac,evasion:effectiveTargetEvasion,resistance:Math.max(0,+inputs.targetResistance||0),
-    powerMultiplier:dmgMultiplier,specialMultiplier,weaponSpecial,targetRace,incoming:basePostMultiplier,targetMultiplier:npcDamageTakenMultiplier,
+    powerMultiplier:dmgMultiplier,specialMultiplier,weaponSpecial,targetRace,incoming:basePostMultiplier,targetMultiplier:npcDamageTakenMultiplier,firstHitTargetMultiplier:targetTakenOnce?firstHitTargetMultiplier:undefined,
     hpPercent:inputs.techniqueHpPercent==null||inputs.techniqueHpPercent===''?100:+inputs.techniqueHpPercent,
     hitCount:inputs.techniqueHitCount==null||inputs.techniqueHitCount===''?'':+inputs.techniqueHitCount,
     finalCap:Math.max(0,+inputs.finalCap||0),
@@ -253,7 +257,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
   const damagePrediction=technique ? globalThis.MOE_TECHNIQUE_DAMAGE.calculate(technique,techniqueContext)
     : MOE_DAMAGE_PREDICTION.calculate({attack:Math.max(0,atk),hit:playerHit,
     defense:ac,evasion:effectiveTargetEvasion,powerMultiplier:trialPower?1+f(dmgMultiplier-1+trialPower):dmgMultiplier,specialMultiplier,
-    postDefenseMultiplier:attackMultiplier,incoming:basePostMultiplier,targetMultiplier:npcDamageTakenMultiplier,criticalRate,
+    postDefenseMultiplier:attackMultiplier,incoming:basePostMultiplier,targetMultiplier:firstHitTargetMultiplier,criticalRate,
     innateSpecial:!!weaponSpecial?.applies});
   const rawHitRatePct = damagePrediction.supported===false ? null : damagePrediction.unboundedHitThreshold+1;
   const hitRatePct = damagePrediction.hitRatePct;

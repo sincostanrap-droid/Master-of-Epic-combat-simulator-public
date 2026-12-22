@@ -349,7 +349,12 @@
     const {policy={},npc={}}=request;
     const inputs={...request.inputs},cfg=request.settings;
     if (Number.isFinite(cfg.targetCrit))inputs.targetCritBonusPct=cfg.targetCrit;
-    if (Number.isFinite(cfg.targetTaken))inputs.targetDamageTakenPct=cfg.targetTaken;
+    if (Number.isFinite(cfg.targetTaken)){
+      inputs.targetDamageTakenPct=cfg.targetTaken;
+      inputs.targetDamageTakenOnce=cfg.targetTakenOnce===true;
+    }
+    if (inputs.targetDamageTakenOnce && cfg.objectives.some(key=>key==='attackDps'||key==='sustainedDps'))
+      throw Error('次の1ヒットのみの被ダメージ上昇はDPS比較に使えません。「対象へのデバフ」で解除してください。');
     if(cfg.action&&(cfg.objectives.includes('damage')||cfg.conditions?.some(c=>c.key==='damage'))){
       const action=MOE_TECHNIQUE_DAMAGE.get(cfg.action);
       if(cfg.action!=='heavy'&&(!action||action.calculationSupported===false))throw Error('選択した攻撃を計算できません。');

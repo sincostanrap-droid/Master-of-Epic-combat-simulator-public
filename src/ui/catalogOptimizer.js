@@ -5,7 +5,10 @@
     const config=structuredClone({inputs:snapshot.inputs,state:snapshot.state});
     const st=config.state, s=snapshot.settings;
     if (Number.isFinite(s.targetCrit))config.inputs.targetCritBonusPct=s.targetCrit;
-    if (Number.isFinite(s.targetTaken))config.inputs.targetDamageTakenPct=s.targetTaken;
+    if (Number.isFinite(s.targetTaken)){
+      config.inputs.targetDamageTakenPct=s.targetTaken;
+      config.inputs.targetDamageTakenOnce=s.targetTakenOnce===true;
+    }
     if(s.action&&(s.objectives.includes('damage')||s.conditions?.some(c=>c.key==='damage')))config.inputs.attackType=s.action;
     st.equipment=st.equipment.map(r=>({...r,enabled:false}));
     st.composite=st.composite.map(r=>({...r,enabled:false}));
@@ -69,6 +72,10 @@
   const val=id=>find(id).value;
   const num=id=>val(id)===''?null:Number(val(id));
   const checked=id=>find(id).checked;
+  const targetAmount=id=>{
+    const option=find(id).selectedOptions[0];
+    return !option?.value ? null : Number(option.dataset.amount??option.value);
+  };
   const esc=value=>escapeHtml(String(value??''));
   const labels={attack:'攻撃力',damage:'1回のダメージ',castEffect:'指定Buffの効果量',petExp:'ペット経験値倍率',...Object.fromEntries([... '火水風地無'].map(x=>['element:'+x+'属性',x+'属性強化'])),attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
     magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',weight:'最大所持重量',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
@@ -111,7 +118,7 @@
   function settings() {
     return {
       objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
-      targetCrit:num('TargetCrit'),targetTaken:num('TargetTaken'),
+      targetCrit:targetAmount('TargetCrit'),targetTaken:targetAmount('TargetTaken'),targetTakenOnce:val('TargetTaken').startsWith('once:'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
       maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),castLabel:castLabel,ownMagic:num('OwnMagic'),
       completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
@@ -245,6 +252,9 @@
     const heavy=goals.includes('damage') && s.action==='heavy';
     find('Weapon').disabled=heavy;
     find('TargetDebuffs').hidden=!goals.some(key=>['damage','attackDps','sustainedDps'].includes(key));
+    const allowOnce=goals.includes('damage') && !dps;
+    find('TargetTakenOnceOptions').disabled=!allowOnce;
+    if (!allowOnce && s.targetTakenOnce)find('TargetTaken').value='0';
     find('CastBox').hidden=!goals.includes('castEffect');
     find('CastQuery').disabled=find('CastBox').hidden;
     const own=['own','mixed'].includes(s.tech), external=['all','mixed'].includes(s.tech);
@@ -514,7 +524,7 @@
     if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
     const targetCrit=s.targetCrit??Number(request.inputs.targetCritBonusPct||0);
     const targetTaken=s.targetTaken??Number(request.inputs.targetDamageTakenPct||0);
-    if(targetCrit>0 || targetTaken>0) notes.push('対象へのデバフ（適用済み前提）：'+[targetCrit>0?'被クリ率 +'+targetCrit+'ポイント（アタックのみ）':'',targetTaken>0?'被ダメージ +'+targetTaken+'%':''].filter(Boolean).join(' ／ '));
+    if(targetCrit>0 || targetTaken>0) notes.push('対象へのデバフ（適用済み前提）：'+[targetCrit>0?'被クリ率 +'+targetCrit+'ポイント（アタックのみ）':'',targetTaken>0?'被ダメージ +'+targetTaken+'%'+((s.targetTaken==null?request.inputs.targetDamageTakenOnce:s.targetTakenOnce)?'（次の1ヒットのみ）':''):''].filter(Boolean).join(' ／ '));
     if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps'].includes(k)) && current.crit+targetCrit<100-1e-6)
       notes.push('比較元は対象への補正を含めてもクリ率100%に届かないため、クリティカル連打でのダメージとDPSは未表示です。');
     if (result.suppressed.length) notes.push('競合で無効　'+result.suppressed.join('、'));

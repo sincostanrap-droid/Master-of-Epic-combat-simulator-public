@@ -172,7 +172,7 @@
           let total=0,rawTotal=0,self=0;
           additionalCount=extra.rows.filter(r=>!r.self).reduce((s,r)=>s+r.count,0);
           for(const row of extra.rows){
-            const value=incoming===0?0:Math.max(0,row.amount*c.targetMultiplier);
+            const value=incoming===0?0:Math.max(0,row.amount*(c.additionalTargetMultiplier??c.targetMultiplier));
             const capped=c.finalCap>0?Math.min(value,c.finalCap):value;
             if(row.self)self+=Math.max(0,row.amount)*row.count;else {total+=capped*row.count;rawTotal+=value*row.count;}
           }
@@ -229,7 +229,12 @@
     const hitCount=routingMissing?1:clamp(Math.trunc(requested),1,definitions.length);
     const hits=definitions.slice(0,hitCount).map((hit,index)=>{
       const context=c.hitContexts?.[index]||{};
-      const result=calculateHit({...hit,name:entry.name},{...c,...context});
+      const hitContext={...c,...context};
+      if (index===0 && Number.isFinite(c.firstHitTargetMultiplier)){
+        hitContext.additionalTargetMultiplier=hitContext.targetMultiplier;
+        hitContext.targetMultiplier=Math.max(hitContext.targetMultiplier??1,c.firstHitTargetMultiplier);
+      }
+      const result=calculateHit({...hit,name:entry.name},hitContext);
       return {...result,index:index+1,powerLabel:powerLabel(hit),required:hit.definition.required};
     });
     const sum=key=>hits.reduce((n,h)=>n+h[key],0),average=sum('average');
