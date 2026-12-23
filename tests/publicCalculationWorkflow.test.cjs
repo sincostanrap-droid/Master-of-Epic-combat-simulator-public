@@ -65,3 +65,28 @@ for(const name of ['ピーチ キャノン','マナ キャノン','ドラゴン 
   assert.equal(techniqueApi.skillEligibility(actionKey(name),{}).error,'');
 }
 for(const action of ['attack','manual'])assert.equal(techniqueApi.skillEligibility(action,{}).error,'');
+
+// Buff cards use the actual cast snapshot, including gear and historical registrations.
+const cardUI=vm.createContext({});
+vm.runInContext(fs.readFileSync('src/ui/catalogOptimizer.js','utf8'),cardUI);
+const castText=cardUI.MOECatalogOptimizerConfig.activationSkillText;
+assert.equal(castText('tech',buff),'発動時：強化魔法 100.0');
+const renderCast=skill=>castText('tech',{catalogNumeric:{activationSkill:skill},catalogInputs:{skill:200}});
+assert.equal(renderCast({name:'自然調和',base:87.5,bonus:20,value:107.5}),'発動時：自然調和 107.5（入力 87.5、装備補正 +20.0）');
+assert.equal(renderCast({name:'ダンス',base:0,bonus:0,value:0}),'発動時：ダンス 0.0');
+assert.equal(renderCast(null),'');
+assert.equal(castText('tech',{catalogInputs:{skill:61.5}},{skillLabel:'戦闘技術',inputKind:'skill'}),'発動時：戦闘技術 61.5（記録された入力値）');
+assert.equal(castText('tech',{catalogInputs:{skill:100}},{inputKind:'magic'}),'');
+assert.equal(castText('tech',{}),'発動スキル：記録なし');
+for(const kind of ['pets','food'])assert.equal(castText(kind,buff),'');
+const key=index.entries.find(e=>e.name==='エンライテン');
+const page=JSON.parse(fs.readFileSync('src/data/generated/combatNumericPages/'+String(key.page).padStart(3,'0')+'.json'));
+const bundle=page.rows.find(b=>b.row.key===key.key);
+const without=connect(bundle,numeric,{...base,skill:78.5},{},page.skillNames);
+const equipped=connect(bundle,{...numeric,evaluate(...args){
+  const out=numeric.evaluate(...args);
+  return {...out,controls:{...out.controls,equipmentSkillBonuses:{'強化魔法':20}}};
+}}, {...base,skill:78.5},{},page.skillNames);
+assert.equal(castText('tech',without),'発動時：強化魔法 78.5');
+assert.equal(castText('tech',equipped),'発動時：強化魔法 98.5（入力 78.5、装備補正 +20.0）');
+assert.equal(equipped.extraHit,without.extraHit,'display metadata does not modify combat stats');

@@ -102,6 +102,15 @@
   for(const [field,value]of fields)output[field]=value;
   // No evaluated condition, result, or unsupported item is represented by zero.
   output.catalogNumeric={version:1,key:bundle.row.key,values,pending,applied,estimatedFields:[...estimatedFields],times:result.times.filter(t=>t.supported&&Number.isFinite(t.seconds)).map(t=>({definitionId:t.definitionId,name:timeNames.get(t.definitionId)||'付与された効果',seconds:t.seconds,conditional:!!t.conditional})),inputs:params};
+  // Record the cast that produced these values, not the user's current build.
+  // Numerical controls contain the equipment adjustment already used by the engine.
+  const primary=bundle.row.definition?.primary_raw;
+  const base=result.controls?.skill;
+  if(primary>0 && Number.isFinite(base)){
+    const name=skillNames[primary]||'';
+    const bonus=result.controls.equipmentSkillBonuses?.[name]||0;
+    output.catalogNumeric.activationSkill={name,base,bonus,value:base+bonus};
+  }else if(bundle.row.definition)output.catalogNumeric.activationSkill=null;
   const rootTime=output.catalogNumeric.times.find(t=>t.definitionId===rootId);if(rootTime)output.durationSeconds=rootTime.seconds;
   output.extraEffects=[...(old.extraEffects||[]).filter(e=>!(e.key==='custom'&&/^(?:計算未対応[:：]|効果量 )/.test(e.name||''))&&!skillEffects.some(q=>q.key===e.key&&q.name===e.name)),...skillEffects];
   // Values are displayed from structured records. HP damage/healing and conditional

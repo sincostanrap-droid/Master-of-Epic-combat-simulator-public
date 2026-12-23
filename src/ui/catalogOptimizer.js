@@ -64,7 +64,20 @@
     return base.filter(v=>variants.some(list=>list.some(w=>w.id===v.id && w.unit===v.unit &&
       Math.abs(w.value-v.value)>1e-6)));
   }
-  g.MOECatalogOptimizerConfig=Object.freeze({resultConfig,mergeResults,variableCastEffects});
+  function activationSkillText(kind,row,rule) {
+    if (kind!=='tech') return '';
+    const numeric=row.catalogNumeric, cast=numeric?.activationSkill;
+    const name=cast?.name || rule?.skillLabel || rule?.wikiRow?.requirements?.[0]?.skill || 'スキル';
+    if (Number.isFinite(cast?.value)) {
+      const bonus=cast.bonus ? '（入力 '+cast.base.toFixed(1)+'、装備補正 '+(cast.bonus>0?'+':'')+cast.bonus.toFixed(1)+'）' : '';
+      return '発動時：'+name+' '+cast.value.toFixed(1)+bonus;
+    }
+    // An older registered row may only remember the raw input, not the effective skill.
+    if (cast===null || rule && !/skill/i.test(rule.inputKind||'')) return '';
+    const base=numeric?.inputs?.skill ?? row.catalogInputs?.skill;
+    return Number.isFinite(base) ? '発動時：'+name+' '+base.toFixed(1)+'（記録された入力値）' : '発動スキル：記録なし';
+  }
+  g.MOECatalogOptimizerConfig=Object.freeze({resultConfig,mergeResults,variableCastEffects,activationSkillText});
   if (typeof document==='undefined') return;
   const root=document.getElementById('catalogOptimizer');
   if (!root) return;
@@ -536,7 +549,11 @@
     });
     const removed=[...before].filter(([slot])=>!result.gear.some(e=>e.slot===slot)).map(([,name])=>name);
     const buffs=result.buffs.map((u,i)=>{
-      const names=u.rows.map((r,j)=>`<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${detail('効果',[u.info[j]])}`).join('');
+      const names=u.rows.map((r,j)=>{
+        const rule=r.catalogRuleId ? REVIEWED_BUFF_CATALOG_PHASE1.find(q=>q.id===r.catalogRuleId) : null;
+        const skill=activationSkillText(u.kind,r,rule);
+        return `<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${skill?'<small class="coActivationSkill">'+esc(skill)+'</small>':''}${detail('効果',[u.info[j]])}`;
+      }).join('');
       return `<li><div><span>${{food:'食べ物',pets:'ペット支援',tech:'技・魔法など'}[u.kind]}</span>${names}${u.note?'<small>'+esc(u.note)+'</small>':''}</div>${exclude('buffs',i,u)}</li>`;
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
