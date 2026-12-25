@@ -8,7 +8,7 @@
   function sign(key) { return minimize.has(key)?-1:1; }
   function settingsFor(raw,st,inputs) {
     const s={equipment:'all',food:'all',tech:'all',pets:'all',maxSlots:24,maxPets:3,objectives:['attack','hp','slots'],
-      conditions:[],budget:10,petLevel:150,minDuration:0,casterSkill:100,casterMagic:100,quality:'raw',enhancement:0,
+      conditions:[],budget:10,petLevel:150,minDuration:0,ownMagic:100,casterMagic:100,quality:'raw',enhancement:0,
       weapon:'',gender:'',requireSkills:false,minutes:3,renew:'once',downtime:null,critical:false,...raw};
     const overrides=Object.create(null);
     for (const [key,row] of Object.entries(s.castOverrides||{})) {

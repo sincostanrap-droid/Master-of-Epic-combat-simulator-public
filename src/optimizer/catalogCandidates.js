@@ -679,17 +679,19 @@
         (wiki && !wiki.prior && wiki.recipient!=='player' && !oneHit && !reviewedSelf.has(id))) return null;
     const child=({511:'ダンス',513:'ダンス',509:'ダンス',395:'銃器'})[wiki?.internalId];
     if (child && (!s.receivedEffects || (child==='ダンス' && s.tech==='own'))) return null;
-    const own=isOwn(s,rule), req=wiki?.requirements || [];
-    if (own && !s.skillBudget && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
-    if (own && (!req.length || !s.skillBudget && (id!==14487 && !skillOK(req,st.skillSim.skills) ||
+    // Theory mode relaxes eligibility, not the identity of the caster.
+    const own=recipientRole(s,rule)==='self', requireCurrent=isOwn(s,rule)&&!s.skillBudget;
+    const req=wiki?.requirements || [];
+    if (requireCurrent && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
+    if (isOwn(s,rule) && (!req.length || requireCurrent && (id!==14487 && !skillOK(req,st.skillSim.skills) ||
         !equipmentGrant(wiki,id) && !techniqueMasteryCondition(wiki,st).ok))) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
     const override=Object.hasOwn(s.castOverrides||{},rule.id)?s.castOverrides[rule.id]:null;
     const profile=skillProfile(s,rule,own);
-    const floor=s.skillBudget ? +(req.find(r=>r.skill===skillName)?.min||0) : 0;
-    const skill=override?.skill ?? profile ?? (own ? Math.max(floor,+st.skillSim.skills[skillName]||0) : s.casterSkill);
+    const floor=s.skillBudget || s.tech==='all' ? +(req.find(r=>r.skill===skillName)?.min||0) : 0;
+    const skill=override?.skill ?? profile ?? (own ? Math.max(floor,+st.skillSim.skills[skillName]||0) : 100);
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
-    const input={skill:skill||0,magic:override?.magic ?? (own?s.ownMagic ?? s.casterMagic:s.casterMagic)};
+    const input={skill:skill||0,magic:override?.magic ?? (own?s.ownMagic ?? 100:s.casterMagic)};
     if (area) input.receivedEffect=true;
     if (oneHit) input.singleStrike=true;
     if ([1570,14487,1632,347].includes(id)) input.assumeActivation=true;
@@ -843,7 +845,7 @@
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
       if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
           !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
-      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect){
+      if(!isFood(rule) && recipientRole(s,rule,row)==='self'){
         const skillPinned=Number.isFinite(s.castOverrides?.[rule.id]?.skill)||Number.isFinite(skillProfile(s,rule,true));
         const evaluate=numeric.bindCast?.(rule);
         if(evaluate)selfCasts.set(row,{evaluate,skillPinned});

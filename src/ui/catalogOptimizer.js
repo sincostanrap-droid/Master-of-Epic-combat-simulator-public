@@ -141,7 +141,7 @@
       targetCrit:targetAmount('TargetCrit'),targetTaken:targetAmount('TargetTaken'),targetTakenOnce:val('TargetTaken').startsWith('once:'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
       maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),castLabel:castLabel,ownMagic:num('OwnMagic'),
-      skillBudget:checked('SkillBudget'),completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
+      skillBudget:checked('SkillBudget'),completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterMagic:num('Magic'),petLevel:num('Level'),
       boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),motionProfile:val('MotionProfile'),stDelayBonus:num('StDelay'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
       pins:Array.from(pins,([key,name])=>({key,name})),
@@ -286,12 +286,10 @@
     text('TargetDebuffsSummary','敵にかけるデバフ：'+enemySummary);
     find('CastBox').hidden=!goals.includes('castEffect');
     find('CastQuery').disabled=find('CastBox').hidden;
-    const own=['own','mixed'].includes(s.tech), external=['all','mixed'].includes(s.tech);
+    const own=['all','own','mixed'].includes(s.tech), external=['all','mixed'].includes(s.tech);
     find('CasterProfiles').hidden=!own&&!external;
-    find('CastOwnInactive').hidden=own;
     find('CastOwnFields').hidden=!own;
     find('CastExternalCard').hidden=!external;
-    text('CastOwnHint','持ち替え後の値を指定するには、「技・魔法の使い方」で自力発動を含むモードを選んでください。');
     let strengths=0;
     for(const [role,enabled] of [['Own',own],['External',external]]){
       const section=find(role==='Own'?'CastOwnFields':'CastExternalCard');
@@ -302,9 +300,8 @@
     }
     text('ConditionsSummary',s.conditions.length?'必須条件・Buff枠・ペット数（条件 '+s.conditions.length+'件）':'必須条件・Buff枠・ペット数（任意）');
     const changed=strengths||Object.keys(s.skillProfiles).length||
-      external&&(s.casterSkill!==100||s.casterMagic!==100)||own&&s.ownMagic!==100;
+      external&&s.casterMagic!==100||own&&s.ownMagic!==100;
     text('CasterSummary',changed?'Buffをかけるときの能力（設定あり）':'Buffをかけるときの能力（任意）');
-    for(const input of find('SkillProfilesExternal').querySelectorAll('input')) input.placeholder=String(s.casterSkill);
     find('BoostStage').disabled=find('ManaStage').disabled=!['own','all','mixed'].includes(s.tech);
     find('Level').disabled=s.pets!=='all';
     const parts=[];
@@ -317,9 +314,9 @@
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
     if (damageGoal && s.action) parts.push(find('Action').selectedOptions[0].dataset.actionLabel+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
-    if (s.tech==='mixed') parts.push('自己Buffは現在のスキル・魔力 '+s.ownMagic+'、外部支援の既定値はスキル '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
-    if (s.tech==='all') parts.push('他者から受けられるBuffは外部支援とし、本人のスキル枠に加えません。外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
-    if (s.tech==='own') parts.push('自己Buffは現在のスキル・付与時の魔力 '+s.ownMagic);
+    if (own) parts.push('自己Buffは自己欄の設定で計算。スキルの指定がなければ現在値が基準');
+    if (external) parts.push('他者から受けられるBuffは外部支援扱い。スキルは指定がなければ100、魔力は '+s.casterMagic+'。本人のスキル枠外');
+    if (s.tech==='all') parts.push('現在のスキルが足りない自己Buffも、必要スキルを満たす前提で比較');
     if (s.pets==='all') parts.push('新規ペット Lv'+s.petLevel);
     if (['own','all','mixed'].includes(s.tech) && (s.boostStage>1 || s.manaStage>1))
       parts.push('Boost '+s.boostStage+'段階・アクムレイト マナ '+s.manaStage+'段階を仮定');
@@ -369,10 +366,11 @@
     });
     return records;
   }
+  function castRoleEnabled(mode,role){return ['all','mixed'].includes(mode)||mode==='own'&&role==='own';}
   function castElements(){
     const result={},mode=val('Tech');
     for(const role of ['own','external']){
-      if(!(mode==='mixed'||mode===(role==='own'?'own':'all')))continue;
+      if(!castRoleEnabled(mode,role))continue;
       const values={};
       for(const field of find(role==='own'?'CastElementsOwn':'CastElementsExternal').querySelectorAll('input')){
         if(field.value!==''&&field.validity.valid)values[field.dataset.castElement]=field.valueAsNumber;
@@ -384,7 +382,7 @@
   function skillProfiles() {
     const result=Object.create(null), mode=val('Tech');
     for(const [role,suffix] of [['own','Own'],['external','External']]){
-      if(!(mode==='mixed'||mode===(role==='own'?'own':'all')))continue;
+      if(!castRoleEnabled(mode,role))continue;
       for(const row of find('SkillProfiles'+suffix).children){
         const skill=row.querySelector('select').value, input=row.querySelector('input');
         if(skill&&input.value!==''&&input.validity.valid) (result[skill]??={})[role]=input.valueAsNumber;
@@ -408,7 +406,7 @@
     const wrap=document.createElement('label'), input=document.createElement('input');
     wrap.textContent=suffix==='Own'?'持ち替え後のスキル':'付与者のスキル';
     input.type='number';input.min='0';input.max='214748.3647';input.step='any';input.inputMode='decimal';
-    input.placeholder=suffix==='Own'?'現在のスキル':val('Skill');
+    input.placeholder=suffix==='Own'?'現在のスキル':'100';
     wrap.append(input);row.append(wrap);
     const remove=document.createElement('button');remove.type='button';remove.textContent='設定を削除';
     remove.onclick=()=>{row.remove();updateChoices();markStale();refreshControls();};
@@ -660,7 +658,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-dps-motion-gear2',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-buff-caster-role1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -909,10 +907,6 @@
     find('Form').addEventListener('change',refreshControls);
     find('Add').onclick=()=>addCondition();
     for(const role of ['Own','External']) find('AddSkillProfile'+role).onclick=()=>addSkillProfile(role);
-    find('CastEnableOwn').onclick=()=>{
-      find('Tech').value='mixed';
-      markStale();refreshControls();find('OwnMagic').focus();
-    };
     find('Stop').onclick=()=>{
       clearWorker();
       text('Inventory','次の検索時にカタログを再読み込みします。');

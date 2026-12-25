@@ -165,6 +165,35 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  assert.ok(findEffect(externalBoost.row)>findEffect(unchanged.row));
  assert.equal(findEffect(ownBoost.row),findEffect(externalBoost.row));
  assert.equal(findEffect(ownZero.row),findEffect(unchanged.row));
+ // Theory mode changes eligibility only; caster roles must still agree with the UI.
+ const roleActor=structuredClone(elementsSt);
+ roleActor.skillSim.skills['戦闘技術']=0;
+ const roleSettings={
+   tech:'all',casterSkill:273,casterMagic:240,ownMagic:155,food:'none',pets:'none',completeOnly:false,
+   skillProfiles:{'戦闘技術':{own:120,external:185},'強化魔法':{own:140,external:160}},
+   castElements:{own:{6:25},external:{6:40}}
+ };
+ const getCandidate=(pool,id)=>pool.units.find(u=>u.rows[0].catalogRuleId===id);
+ const poolAll=await c.externalPool(roleActor,ctx.MOECatalogSearch.settingsFor(roleSettings,roleActor,raw),()=>{});
+ const selfTheory=getCandidate(poolAll,'berserk');
+ const externalTheory=getCandidate(poolAll,'keen-edge');
+ assert.ok(selfTheory&&externalTheory);
+ assert.equal(selfTheory.castRole,'self');
+ assert.equal(selfTheory.rows[0].catalogInputs.skill,120);
+ assert.equal(selfTheory.rows[0].catalogInputs.magic,155);
+ assert.equal(selfTheory.rows[0].catalogInputs.casterElementStrengthByElement[6],25);
+ assert.equal(c.skillPlan(roleActor,roleSettings,[],[selfTheory]).entries.find(r=>r.skill==='戦闘技術').value,100);
+ assert.equal(externalTheory.castRole,'external');
+ assert.equal(externalTheory.rows[0].catalogInputs.skill,160);
+ assert.equal(externalTheory.rows[0].catalogInputs.magic,240);
+ assert.equal(externalTheory.rows[0].catalogInputs.casterElementStrengthByElement[6],40);
+ const defaults=await c.externalPool(roleActor,ctx.MOECatalogSearch.settingsFor({...roleSettings,skillProfiles:{}},roleActor,raw),()=>{});
+ const floorForBerserk=fighting.wikiRow.requirements.find(r=>r.skill==='戦闘技術').min;
+ assert.equal(getCandidate(defaults,'berserk').rows[0].catalogInputs.skill,floorForBerserk);
+ assert.equal(getCandidate(defaults,'keen-edge').rows[0].catalogInputs.skill,100);
+ const practical=await c.externalPool(roleActor,ctx.MOECatalogSearch.settingsFor({...roleSettings,tech:'mixed'},roleActor,raw),()=>{});
+ assert.equal(getCandidate(practical,'berserk'),undefined);
+ assert.equal(getCandidate(practical,'keen-edge').rows[0].catalogInputs.skill,160);
  // Candidate gear affects only the owner's automatic element total. A pinned
  // effective skill (already wearing cast gear) must not also get +50 skill.
  const gearNumerics=ctx.MOE_EQUIPMENT_BUFF_NUMERICS, gearRows=ctx.castEquipmentBuffRows;
