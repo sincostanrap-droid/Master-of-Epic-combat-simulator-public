@@ -615,6 +615,9 @@
       <p>現在の素スキルを残した配分案です。${s.skillBudget?'上限を守る候補を優先します。':'理論値から逆算しています。上限内の候補を探すには検索条件で「スキル上限内で探す」を選んでください。'}</p>
       ${plan.conflicts.length?'<p>'+esc('両立不可：'+plan.conflicts.map(e=>e.skill+' '+e.min+'以上 / '+e.max+'以下').join('、'))+'</p>':''}
       ${planText?'<ul>'+planText+'</ul>':''}
+      ${plan.castAdjustments?.length?'<details><summary>発動時のスキル補正（850枠に含めない）</summary><ul>'+
+        plan.castAdjustments.map(row=>'<li>'+esc(row.name+'：'+row.skill+' '+fmt(row.effective,1)+'（素スキル '+fmt(row.native,1)+' ＋ 発動時補正 '+fmt(row.bonus,1)+'）')+'</li>').join('')+
+        '</ul><p>表示した補正を実際に用意できるかは別途確認してください。</p></details>':''}
       ${plan.external.length?'<p>外部支援・食べ物・ペット（本人のスキル枠外）：'+esc(plan.external.join('、'))+'</p>':''}
       ${plan.unknown.length?'<p>必要条件未確認：'+esc(plan.unknown.join('、'))+'</p>':''}
       <p>防具・装飾の着こなしは、ACが目標または条件のときだけ算入します。技の使用順・持ち替え・発動成功率までは保証しません。</p>
@@ -670,7 +673,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-dps-motion-gear1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-dps-motion-gear2',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();

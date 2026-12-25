@@ -360,7 +360,7 @@
     const countArmorClass=s.objectives?.includes('ac')||s.conditions?.some(c=>c.key==='ac');
     const initial=new Map(Object.entries(skills).filter(([,n])=>n>0)
       .map(([skill,n])=>[skill,{min:Math.round(n*10),max:1000,sources:[]}]));
-    const shared=[], choices=[], unknown=new Set(), externalNames=new Set();
+    const shared=[], choices=[], unknown=new Set(), externalNames=new Set(), castAdjustments=[];
     const normalize=name=>techniqueRequirementName(name).replace(/隱/g,'隠');
     const mastery=globalThis.MOE_MASTERY_CATALOG;
     const library=globalThis.MOE_WIKI_PLAYER_CATALOG;
@@ -432,8 +432,13 @@
         const cast=row.catalogNumeric?.activationSkill;
         const scaleSkill=cast?.name || rule.skillLabel || wiki.requirements[0]?.skill;
         const base=cast?.base ?? (cast!==null && /skill/i.test(rule.inputKind||'') ? row.catalogInputs?.skill : undefined);
-        if(scaleSkill && Number.isFinite(base) && base>0)
-          shared.push({skill:scaleSkill,min:base,source:row.name+'（計算時）'});
+        if(scaleSkill && Number.isFinite(base) && base>0) {
+          const native=Math.min(100,base);
+          const effective=Number.isFinite(cast?.value)?Math.max(base,cast.value):base;
+          shared.push({skill:scaleSkill,min:native,source:row.name+'（発動時の素スキル）'});
+          if(effective>native && Object.hasOwn(skills,scaleSkill))
+            castAdjustments.push({name:row.name,skill:scaleSkill,native,effective,bonus:effective-native});
+        }
       }
     }
     function merge(plan,rows){
@@ -459,7 +464,7 @@
     solve(base,0);
     const entries=[...best.plan].map(([skill,v])=>({skill,value:v.min/10,current:skills[skill]||0,sources:v.sources}));
     return {entries,total:best.total/10,cap,excess:Math.max(0,Math.round((best.total-cap*10)))/10,
-      conflicts:best.conflicts,unknown:[...unknown],external:[...externalNames]};
+      conflicts:best.conflicts,unknown:[...unknown],external:[...externalNames],castAdjustments};
   }
   let skillPrerequisiteIndex;
   function equipmentPool(st,s,policy,progress) {

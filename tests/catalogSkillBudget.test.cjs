@@ -44,6 +44,16 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  assert.equal(planned.entries.some(r=>r.skill==='強化魔法'),false);
  assert.deepEqual([...planned.external],[enhancer.name,'test food','test pet']);
  assert.equal(planned.total,825.1);
+ const boostedRow={name:fighting.name,catalogRuleId:fighting.id,
+   catalogNumeric:{activationSkill:{name:'戦闘技術',base:125,value:140,bonus:15}}};
+ const boosted=planFor(base,{tech:'all'},[],[{kind:'tech',castRole:'own',rows:[boostedRow]}]);
+ assert.equal(boosted.entries.find(r=>r.skill==='戦闘技術').value,100);
+ assert.equal(boosted.conflicts.length,0);
+ assert.equal(boosted.castAdjustments[0].native,100);
+ assert.equal(boosted.castAdjustments[0].effective,140);
+ assert.equal(boosted.castAdjustments[0].bonus,40);
+ const supported=planFor(base,{tech:'all'},[],[{kind:'tech',castRole:'external',rows:[boostedRow]}]);
+ assert.equal(supported.entries.find(r=>r.skill==='戦闘技術'),undefined);
  const conflicted=planFor(base,{tech:'all'},[{name:'min',skillRequirements:[{skill:'刀剣',min:70}]},
    {name:'max',skillRequirements:[{skill:'刀剣',max:60}]}],[]);
  assert.equal(conflicted.conflicts[0].max,60);
