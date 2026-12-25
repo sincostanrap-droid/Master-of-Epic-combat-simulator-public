@@ -22,9 +22,27 @@ console.log('All weapon categories, normal/critical, delay boundaries and unsupp
 
 vm.runInContext(fs.readFileSync('src/ui/attackDpsControls.js','utf8'),c);
 c.escapeHtml=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
-const compact=c.attackDpsMotionOptionsHtml('auto');assert.equal((compact.match(/<option /g)||[]).length,10);
+const compact=c.attackDpsMotionOptionsHtml('auto');assert.equal((compact.match(/<option /g)||[]).length,11);
 assert.ok(compact.includes('猫又'));assert.ok(compact.includes('ショルダー タックル'));
-const saved=c.attackDpsMotionOptionsHtml('form353');assert.equal((saved.match(/<option /g)||[]).length,11);assert.ok(saved.includes('value="form353"'));assert.ok(saved.includes('保存中の設定'));
+const saved=c.attackDpsMotionOptionsHtml('form353');assert.equal((saved.match(/<option /g)||[]).length,12);assert.ok(saved.includes('value="form353"'));assert.ok(saved.includes('保存中の設定'));
 assert.equal(c.normalizeAttackDpsState({motionProfile:'form353'}).motionProfile,'form353');
-assert.equal((c.attackDpsMotionOptionsHtml('form477').match(/<option /g)||[]).length,10);
+assert.equal((c.attackDpsMotionOptionsHtml('form477').match(/<option /g)||[]).length,11);
 console.log('Ten motion options, saved out-of-list and legacy profile preservation passed');
+
+const autoCfg={...cfg,weaponCategory:'auto',motionProfile:'fastest',weaponDelaySource:'currentWeapon'};
+function withWeapon(id,criticalCancel=true,currentWeaponDelay=150){
+ return c.calculateAttackDps({cfg:{...autoCfg,criticalCancel},weapon:{catalogId:'official-weapon-'+id},currentWeaponDelay});
+}
+const types=[[4057,1],[412,2],[432,3],[519,4],[292,5],[282,6],[452,7],[332,8],[392,9],[362,10],[566,12],[590,13],[1797,15],[472,18],[7117,19]];
+for(const [id,key] of types){
+ assert.equal(withWeapon(id).category,key);
+ assert.equal(withWeapon(id).supported,true);
+ assert.ok(Number.isFinite(withWeapon(id).motionLockSec));
+ assert.equal(withWeapon(id,false).motion.label,'通常人型');
+}
+assert.equal(withWeapon(566).motionLockSec,.768);
+assert.equal(withWeapon(590).motionLockSec,.8);
+assert.equal(withWeapon(7117).motionLockSec,.9440000000000001);
+assert.equal(withWeapon(566,true,300).periodSec,1.552);
+assert.equal(withWeapon(999999).supported,false);
+assert.equal(c.normalizeAttackDpsState({motionProfile:'fastest'}).motionProfile,'fastest');

@@ -173,13 +173,13 @@
       if (!s.dps) return true;
       if (!e.body.interval) return false;
       const category=s.attackDps.weaponCategory;
-      if (category==='auto') return !!e.projectile;
+      if (category==='auto') return attackDpsCategory(s.attackDps,e.row||e.item)>0;
       const seek={1:'素手',2:'こんぼう',3:'こんぼう',4:'こんぼう',5:'刀剣',6:'刀剣',7:'槍',8:'刀剣',9:'刀剣',10:'刀剣',12:'弓',13:'銃器',18:'槍',19:'銃器'}[category];
       if (seek && !e.weaponSkills.includes(seek)) return false;
       return !(seek==='銃器' && e.both!==(category==='13'));
     };
     const weapons=hands.filter(canUseMain);
-    if (s.dps && !weapons.length) throw Error('DPSを計算できる武器がありません。スキル、武器種、アタックDPS α のモーションを確認してください。');
+    if (s.dps && !weapons.length) throw Error('DPSを計算できる武器がありません。武器の攻撃間隔と分類を確認してください。分類データのない武器は「武器のモーション区分」を手動で指定できます。');
     function merit(vec,at,scale=1,conversionBias=1) {
       let score=0;
       // Only the proposal is linearized. Each finalist is recomputed with

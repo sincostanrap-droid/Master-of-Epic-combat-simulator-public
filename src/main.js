@@ -12,7 +12,7 @@
   onclick属性から呼ばれる関数があるため、現時点では module ではなく通常scriptとして読み込みます。
 */
 
-const APP_VERSION = "v1.24.40";
+const APP_VERSION = "v1.24.41";
 const APP_VERSION_NOTE = "攻撃種別の表示調整";
 
 /* 種族係数。攻撃力係数と魔力係数は別管理。 */

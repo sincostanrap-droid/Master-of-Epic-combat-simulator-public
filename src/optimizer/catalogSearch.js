@@ -56,6 +56,10 @@
       if(s.castNumeric && !s.castMetric)throw Error('比較するBuffの効果を選んでください。');
     }
     const damageGoal=targets.includes('damage');
+    if (s.dps) {
+      if (damageGoal && inputs.attackType && inputs.attackType!=='attack') throw Error('通常アタックDPSと技・魔法のダメージは、別々に比較してください。');
+      inputs.attackType='attack';
+    }
     s.skillPlanAction=damageGoal?inputs.attackType:null;
     s.heavy=damageGoal && inputs.attackType==='heavy';
     if (damageGoal && !s.skillBudget) {
@@ -75,14 +79,13 @@
     s.world=+inputs.equipmentBuffWorld||0;
     s.period=inputs.equipmentBuffPeriod||'';
     if (s.dps) {
-      if (inputs.attackType && inputs.attackType!=='attack') throw Error('DPS比較では計算タブの攻撃の種類を「アタック」にしてください。');
       s.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:s.critical,sustainMinutes:s.minutes,
-        weaponCategory:s.motionCategory || st.attackDps?.weaponCategory});
+        weaponCategory:s.motionCategory || st.attackDps?.weaponCategory,
+        motionProfile:s.motionProfile || st.attackDps?.motionProfile,
+        stDelayBonus:s.stDelayBonus ?? st.attackDps?.stDelayBonus});
       const need=100-s.targetCritPoints;
       if (s.critical && need>0 && !s.conditions.some(c=>c.key==='crit' && c.op==='gte' && c.value>=need))
         s.conditions.push({key:'crit',op:'gte',value:need});
-      if (s.attackDps.weaponCategory==='auto' && s.weapon && !['弓','銃器'].includes(s.weapon))
-        throw Error('モーションの武器区分を選択してください。自動判定は弓・銃器に対応しています。');
     }
     if (s.objectives.includes('damage') && MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.calculationSupported===false)
       throw Error('選択中の技はダメージ計算に対応していません。');
@@ -108,6 +111,8 @@
       fire:t.fireRes,water:t.waterRes,earth:t.earthRes,wind:t.windRes,neutral:t.neutralRes,
       slots:m.slots.total,pets:m.petParty.total,
       attackDps:m.attackDps?.optimizationSupported ? m.attackDps.continuousDps : null,
+      attackDpsMotion:m.attackDps?.supported ? {label:m.attackDps.motion.label,category:m.attackDps.category,
+        lock:m.attackDps.motionLockSec,delay:m.attackDps.delaySec,period:m.attackDps.periodSec} : null,
       sustainedDps:m.sustainedAttack?.supported ? m.sustainedAttack.averageDps : null,
       downtime:m.sustainedAttack?.downtimeSeconds, refreshes:m.sustainedAttack?.refreshes,
       ...Object.fromEntries(Object.entries(m.skillPlusTotals||{}).map(([k,v])=>['skill:'+k,v]))};

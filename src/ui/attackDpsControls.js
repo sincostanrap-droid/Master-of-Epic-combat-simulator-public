@@ -52,7 +52,7 @@ const ATTACK_DPS_MOTION_SHORTLIST = [
   ['motion446','免許皆伝（比較用）']
 ];
 function attackDpsMotionOptionsHtml(selected) {
-  const rows=[['auto','変身・モーション変更なし（通常人型）'],...ATTACK_DPS_MOTION_SHORTLIST];
+  const rows=[['fastest','武器ごとに最速候補を自動選択（理論値）'],['auto','変身・モーション変更なし（通常人型）'],...ATTACK_DPS_MOTION_SHORTLIST];
   if (!rows.some(([id])=>id===selected)) {
     const saved=ATTACK_DPS_MOTION_PROFILES[selected] || ATTACK_DPS_REMOTE_MOTIONS[selected];
     if (saved) rows.push([selected,saved.label+'（保存中の設定）']);
@@ -91,7 +91,7 @@ function bindAttackDpsControls() {
   const categorySelect=byId('attackDpsWeaponCategory');
   if (categorySelect && !categorySelect._attackDpsOptionsReady) {
     categorySelect._attackDpsOptionsReady=true;
-    categorySelect.innerHTML='<option value="auto">現在の計算武器から自動選択（弓・銃）</option>'+Object.entries(ATTACK_DPS_WEAPON_CATEGORIES).map(([id,label])=>'<option value="'+id+'">'+escapeHtml(label)+'</option>').join('');
+    categorySelect.innerHTML='<option value="auto">現在の武器から自動判定</option>'+Object.entries(ATTACK_DPS_WEAPON_CATEGORIES).map(([id,label])=>'<option value="'+id+'">'+escapeHtml(label)+'</option>').join('');
   }
 
   bindSelect('attackDpsWeaponCategory','weaponCategory');
@@ -129,7 +129,7 @@ function createAttackDpsTab(panel) {
     <div class="attackDpsHeader">
       <div>
         <h2>アタックDPS α</h2>
-        <p class="small">通常アタックの1秒あたりのダメージを計算します。攻撃種別と、ゲーム内で使用する変身・モーションを指定してください。ダメージと命中率も選択した攻撃種別に合わせてください。</p>
+        <p class="small">現在の装備・Buffで通常アタックのDPSを計算します。実際に使う変身を指定するか、「最速候補」を選んで理論値を比較できます。装備から探す場合は「全カタログ最適化」でアタックDPSを選んでください。</p>
       </div>
       <button type="button" id="attackDpsCopyCurrent">現在構成を手入力欄へ反映</button>
     </div>
