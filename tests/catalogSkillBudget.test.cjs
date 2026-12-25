@@ -155,6 +155,27 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  assert.ok(findEffect(externalBoost.row)>findEffect(unchanged.row));
  assert.equal(findEffect(ownBoost.row),findEffect(externalBoost.row));
  assert.equal(findEffect(ownZero.row),findEffect(unchanged.row));
+ // Candidate gear affects only the owner's automatic element total. A pinned
+ // effective skill (already wearing cast gear) must not also get +50 skill.
+ const gearNumerics=ctx.MOE_EQUIPMENT_BUFF_NUMERICS, gearRows=ctx.castEquipmentBuffRows;
+ ctx.castEquipmentBuffRows=()=>[{testCastGear:true}];
+ ctx.MOE_EQUIPMENT_BUFF_NUMERICS={...gearNumerics,collect:(rows,world)=>rows?.some(r=>r.testCastGear)
+   ?{skills:{'強化魔法':50},elements:{6:.25},reductions:{},names:[]}:gearNumerics.collect(rows,world)};
+ try {
+   const opts={tech:'own',casterSkill:100,casterMagic:100,ownMagic:100,food:'none',pets:'none',
+    completeOnly:false,world:0,skillProfiles:{'強化魔法':{own:100}}};
+   for(const [test,role,element] of [['auto','own',{}],['wrong','own',{3:25}],['zero','own',{6:0}],['external','all',{6:0}]]){
+     const pool=await c.externalPool(elementsSt,{...opts,tech:role,castElements:{[role==='own'?'own':'external']:element}},()=>{});
+     const keen=pool.units.find(u=>u.rows[0].catalogRuleId==='keen-edge');
+     assert.ok(keen);
+     const row=c.castUnits([keen],[{}],0)[0].rows[0];
+     assert.equal(row.catalogNumeric.activationSkill.value,100,test);
+     assert.equal(findEffect(row),findEffect(test==='auto'||test==='wrong'?externalBoost.row:unchanged.row),test);
+   }
+ } finally {
+   ctx.castEquipmentBuffRows=gearRows;ctx.MOE_EQUIPMENT_BUFF_NUMERICS=gearNumerics;
+ }
+
  const grants=['release-of-force','unlimited-force'];
  const knownSetup=(id,strictGear=false)=>{
    const rule=rules.find(r=>r.wikiRow?.internalId===id);
