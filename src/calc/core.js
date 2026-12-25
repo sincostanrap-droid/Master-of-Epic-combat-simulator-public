@@ -119,7 +119,11 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     orderedState.composite,values.magic,ordinaryHit(values.hitCache),inputs.equipmentBuffWorld ?? 0)
     || {after:ordinaryHit(values.hitCache),rate:0,addition:0};
   const movementRates=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.movementRates?.(resolvedRows,inputs.equipmentBuffWorld ?? 0);
-  const movementAt=values=>movementRates?MOE_EQUIPMENT_BUFF_NUMERICS.standardMovement(values,movementRates):values.speed;
+  const movementAt=values=>{
+    const api=globalThis.MOE_EQUIPMENT_BUFF_NUMERICS;
+    const speed=movementRates?api.standardMovement(values,movementRates):values.speed;
+    return api?.limitMovement(speed,inputs.equipmentBuffWorld??0) ?? Math.max(0,speed);
+  };
   const conversionAt = values => calcConversions(st,{...values,speed:movementAt(values),str:baseStats.str,drunk:baseStats.drunk});
   const addConversions = (value,conversion) => {
     for (const source of conversion.sourceOrder) value=f(value+conversion.sourceAdds[source]);

@@ -42,6 +42,7 @@
       const interval=raw.interval || 0;
       return damage + .8*hit-1.8*(raw.delay||0) -(interval ? .22*(interval-260) : 0);
     }
+    if (key==='swimBonus') return raw.swimSpeed||0;
     if (key==='slots') return 0;
     return percent(key,Math.max(50,base[key]||0));
   }
@@ -87,28 +88,35 @@
       fixed:technique.family==='physical' && technique.itemClass===0 && technique.definition?.fixed_branch_predicate};
     const offense=k=>['attack','attackDps','sustainedDps'].includes(k) || k==='damage' && !action?.magic && !action?.fixed;
     const offensive=goals.some(offense);
-    const dims=[...new Set([...goals,...(s.dps?['delay','shortening','hit']:[]),
+    const dims=[...new Set([...goals,...(goals.includes('swimSpeed')?['swimBonus']:[]),...(s.dps?['delay','shortening','hit']:[]),
       ...(offensive?['attack','magic','speed','convMagicRate','convSpeedRate','attackPct','dmgPct']:[]),
       ...(goals.includes('speed')?['magic','avoid','convMagicSpeedRate','convAvoidSpeedRate']:[]),
       ...(goals.includes('hit')||goals.includes('hitRate')?['magic','magicToHit']:[])])];
     const magicIdx=dims.indexOf('magic'),speedIdx=dims.indexOf('speed');
     const cmIdx=dims.indexOf('convMagicRate'),csIdx=dims.indexOf('convSpeedRate');
     const attackIdx=dims.indexOf('attack'),damageIdx=dims.indexOf('damage');
+    const swimIdx=dims.indexOf('swimSpeed'),swimBonusIdx=dims.indexOf('swimBonus');
     const hitIdx=dims.indexOf('hit'),attackPctIdx=dims.indexOf('attackPct'),dmgIdx=dims.indexOf('dmgPct');
     const msIdx=dims.indexOf('convMagicSpeedRate'),asIdx=dims.indexOf('convAvoidSpeedRate');
     const avoidIdx=dims.indexOf('avoid'),mhIdx=dims.indexOf('magicToHit');
     const zero=dims.map(()=>0);
     // Track slack above the cap as well. A build with 530 raw magic can
     // trade 30 for MP without losing any of its 500 effective magic.
-    const rawKeys=dims.map(k=>({ac:'defense',fire:'fireRes',water:'waterRes',wind:'windRes',
+    const rawKeys=dims.map(k=>({swimBonus:'swimBonusRaw',ac:'defense',fire:'fireRes',water:'waterRes',wind:'windRes',
       earth:'earthRes',neutral:'neutralRes'})[k]||k);
     const caps=rawKeys.map(k=>MOE_ORDERED_STATS.fields.find(f=>f[0]===k)?.[5]??Infinity);
+    const floors=dims.map(k=>k==='delay'?-60:k==='crit'?0:-Infinity);
+    if(dims.includes('crit'))caps[dims.indexOf('crit')]=100;
+    if(dims.includes('hitRate'))caps[dims.indexOf('hitRate')]=100;
+    if(s.world===1)for(const k of ['speed','swimSpeed','castMoveSpeed'])
+      if(dims.includes(k))caps[dims.indexOf(k)]=120.00000762939453;
+    const capValue=(k,v)=>Math.max(floors[k],Math.min(caps[k],v));
     const hitCeiling=(Math.max(0,+inputs.targetEvasion||0)+45)*99/58-45;
     // Compare products in log space. Final results use the resolved active rows.
     const scaleValue=(k,v)=>k==='petExp'?100*Math.log(Math.max(1e-8,v)):v;
     const petIdx=dims.indexOf('petExp');
     if(petIdx>=0)caps[petIdx]=scaleValue('petExp',20);
-    const initial=dims.map(k=>scaleValue(k,value(baseline,k) || 0));
+    const initial=dims.map(k=>scaleValue(k,(k==='swimBonus'?baseline.swimBonusRaw:value(baseline,k)) || 0));
     const objectives=s.objectives.map((k,i)=>({idx:dims.indexOf(k),factor:sign(k)*[1,.025,.0005][i]}));
     const needs=s.conditions.map(c=>({...c,value:scaleValue(c.key,c.value),idx:dims.indexOf(c.key)}));
     const slotIdx=dims.indexOf('slots'),delayIdx=dims.indexOf('delay');
@@ -181,9 +189,14 @@
         if (mhIdx>=0) hitCross=(vec[mhIdx]*(magic-Math.max(100,baseline.magic))+
           (at[mhIdx]+vec[mhIdx])*dMagic)/100;
       }
+      let swimCross=0;
+      if(swimIdx>=0&&vec[swimBonusIdx]){
+        const x=at[swimBonusIdx],d=vec[swimBonusIdx],limit=MOECatalogCandidates.swimBonusLimit;
+        swimCross=s.swimFactor*Math.max(100,baseline.speed)*(limit(x+d)-limit(x)-d)/100;
+      }
       for (const a of objectives) {
-        const k=a.idx,delta=vec[k]+(k===speedIdx?moveCross:k===hitIdx?hitCross:0);
-        score+=(Math.min(caps[k],at[k]+delta)-Math.min(caps[k],at[k]))*a.factor;
+        const k=a.idx,delta=vec[k]+(k===speedIdx?moveCross:k===hitIdx?hitCross:k===swimIdx?swimCross:0);
+        score+=(capValue(k,at[k]+delta)-capValue(k,at[k]))*a.factor;
       }
       if (conversionWeight && conversionBias) {
         // Marginal cross terms, including the value of changing both sides
@@ -212,11 +225,11 @@
       }
       if (dpsWeight && vec[shortIdx]) score+=3*dpsWeight*Math.max(0,vec[shortIdx]-at[shortIdx]);
       for (const c of needs) {
-        const change=vec[c.idx]+(c.idx===speedIdx?moveCross:c.idx===hitIdx?hitCross:0);
+        const change=vec[c.idx]+(c.idx===speedIdx?moveCross:c.idx===hitIdx?hitCross:c.idx===swimIdx?swimCross:0);
         if (!change) continue;
         const before=at[c.idx];
         const after=c.idx===shortIdx && change>0?Math.max(before,change):before+change;
-        score+=(gap(Math.min(caps[c.idx],before),c)-gap(Math.min(caps[c.idx],after),c))*scale*900/Math.max(20,Math.abs(c.value));
+        score+=(gap(capValue(c.idx,before),c)-gap(capValue(c.idx,after),c))*scale*900/Math.max(20,Math.abs(c.value));
       }
       return score;
     }
@@ -355,7 +368,7 @@
     const conflicts=(a,b)=>a.tokens.some(t=>b.tokens.includes(t)) || (a.identity && a.identity===b.identity);
     function alternatives(anchor,scanAll) {
       const at=dims.map((k,i)=>value(anchor.stats,k)===caps[i] && anchor.raw?.[rawKeys[i]]>caps[i] ?
-        anchor.raw[rawKeys[i]] : scaleValue(k,value(anchor.stats,k) || 0)), moves=[],seen=new Set();
+        anchor.raw[rawKeys[i]] : scaleValue(k,(k==='swimBonus'?anchor.stats.swimBonusRaw:value(anchor.stats,k)) || 0)), moves=[],seen=new Set();
       const shortlist=scanAll ? body : reduce();
       for (const i of [cmIdx,csIdx,attackPctIdx,dmgIdx,msIdx,asIdx,mhIdx]) if (i>=0)
         at[i]=anchor.gear.concat(anchor.buffs).reduce((sum,e)=>sum+(e?.total[i]||0),0);
@@ -498,7 +511,7 @@
         let n=90*Math.max(0,-budget-save-(tail?.save||0))+110*Math.max(0,own-petRoom-(tail?.pets||0));
         for (let i=0;i<needs.length;i++) {
           const c=needs[i],k=c.idx,mid=at[k]+delta[k];
-          const lo=Math.min(caps[k],mid+(tail?.lo[k]||0)),hi=Math.min(caps[k],mid+(tail?.hi[k]||0));
+          const lo=capValue(k,mid+(tail?.lo[k]||0)),hi=capValue(k,mid+(tail?.hi[k]||0));
           if (c.op!=='lte' && hi<c.value) n+=(c.value-hi)*penalties[i];
           if (c.op!=='gte' && lo>c.value) n+=(lo-c.value)*penalties[i];
         }

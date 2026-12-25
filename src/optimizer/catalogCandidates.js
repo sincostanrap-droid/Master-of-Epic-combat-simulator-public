@@ -188,13 +188,20 @@
   // Actual in-game display scale, not distance per second. Regular underwater
   // and near-sea test points (skill 0 and 100) are separate map assumptions.
   const swimFactor=(skill,map)=> (map==='nearSea'?.60:.20)+.004*Math.max(0,Math.min(100,Number(skill)||0));
-  function waterSpeed(movement,skill,addition,map,world=0) {
-    const raw=Math.fround(Math.fround(movement.values.speed*swimFactor(skill,map))*
-      Math.fround(Math.max(0,100+addition)*Math.fround(.01)));
-    const result=MOE_EQUIPMENT_BUFF_NUMERICS.standardMovement({...movement.values,speed:raw},movement.rates);
-    return Math.max(0,world===1?Math.min(120.00000762939453,result):result);
+  // The saved ordinary player stat table caps selector 72 at 500 total,
+  // including the default 100. This is not a cap of 500 on final speed.
+  const swimBonusLimit=bonus=>Math.max(-100,Math.min(400,bonus));
+  function scaledMovement(movement,factor,world=0) {
+    const api=MOE_EQUIPMENT_BUFF_NUMERICS;
+    return api.limitMovement(api.standardMovement({...movement.values,
+      speed:Math.fround(movement.values.speed*factor)},movement.rates),world);
   }
-  function movementStats(equipment,rows,skills,speed,world,swimMap,movement) {
+  function waterSpeed(movement,skill,addition,map,world=0) {
+    const ratio=Math.fround((100+swimBonusLimit(addition))*Math.fround(.01));
+    return scaledMovement({...movement,values:{...movement.values,
+      speed:Math.fround(movement.values.speed*swimFactor(skill,map))}},ratio,world);
+  }
+  function movementStats(equipment,rows,skills,world,swimMap,movement) {
     let swimSpeed=0,cast=1;
     for(const row of equipment)if(row.enabled!==false&&!row.excluded)swimSpeed+=swimBody(row);
     const seen=new Set();
@@ -212,7 +219,7 @@
     }
     const k=Math.max(0,Math.min(214748.3647,Number(skills['集中力'])||0));
     const factor=MOE_COMBAT_CASTING_NUMERICS.movement(k,Math.min(3,cast)).factor;
-    return {swimSpeed:waterSpeed(movement,skills['水泳'],swimSpeed,swimMap,world),swimBonus:swimSpeed,castMoveSpeed:speed*factor};
+    return {swimSpeed:waterSpeed(movement,skills['水泳'],swimSpeed,swimMap,world),swimBonus:swimBonusLimit(swimSpeed),swimBonusRaw:swimSpeed,castMoveSpeed:scaledMovement(movement,factor,world)};
   }
   function values(row, isBuff, world=0) {
     const out = {};
@@ -673,5 +680,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({movementStats,swimFactor,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

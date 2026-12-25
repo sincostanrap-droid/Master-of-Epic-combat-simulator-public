@@ -35,6 +35,7 @@
     s.conditions=s.conditions.map(c=>({...c}));
     const targets=[...s.objectives,...s.conditions.map(c=>c.key)];
     s.movementGoal=targets.some(k=>k==='swimSpeed'||k==='castMoveSpeed');
+    s.delayGoal=targets.includes('delay');
     s.swimMap=s.swimMap==='nearSea' && (+inputs.equipmentBuffWorld||0)!==1?'nearSea':'ordinary';
     s.swimFactor=C.swimFactor(st.skillSim.skills['水泳'],s.swimMap);
     s.petGoal=targets.includes('petExp');
@@ -90,8 +91,8 @@
     const t=m.totalStats, e=m.extraStats;
     const shortening=optimizerAttackDelayBSelection(m,{});
     return {attack:m.atk, damage:m.finalDamage, magic:m.stats.magic, speed:m.stats.speed, hit:m.playerHit, hitRate:m.hitRatePct,
-      hp:t.hp,mp:t.mp,st:t.st,weight:t.weight,avoid:m.forcedEvasion ?? t.avoid,ac:m.defense,crit:e.extraCritRatePct,
-      delay:e.extraAttackDelay,cast:e.extraMagicDelay,castPct:e.extraMagicDelayPct,reduction:e.extraDamageReducePct,
+      hp:t.hp,mp:t.mp,st:t.st,weight:t.weight,avoid:m.forcedEvasion ?? t.avoid,ac:m.defense,crit:Math.max(0,Math.min(100,+e.extraCritRatePct||0)),
+      delay:Math.max(-60,+e.extraAttackDelay||0),cast:e.extraMagicDelay,castPct:e.extraMagicDelayPct,reduction:e.extraDamageReducePct,
       shortening:shortening?.percent || 0,shorteningSource:shortening?.name || '',
       fire:t.fireRes,water:t.waterRes,earth:t.earthRes,wind:t.windRes,neutral:t.neutralRes,
       slots:m.slots.total,pets:m.petParty.total,
@@ -166,7 +167,11 @@
     const rows=capture.resolvedBuffState.composite;
     const elements=s.boostGoal || s.castTarget ? C.elementBoostPercents(rows,m,s) : null;
     if(s.boostGoal)Object.assign(stats,C.boostStats(rows,m,s,elements));
-    if(s.movementGoal)Object.assign(stats,C.movementStats(capture.normalizedEquipment,rows,st.skillSim.skills,m.stats.speed,s.world,s.swimMap,capture.movementInputs));
+    if(s.movementGoal)Object.assign(stats,C.movementStats(capture.normalizedEquipment,rows,st.skillSim.skills,s.world,s.swimMap,capture.movementInputs));
+    if(s.delayGoal) {
+      const delays=collectAttackDpsDelaySourcesPrepared(capture.normalizedEquipment,capture.resolvedBuffState,capture.catalogRows);
+      stats.delay=Math.max(-60,delays.total);
+    }
     if(s.castTarget)stats.castEffect=s.evaluateCast(st,m,elements);
     return {m,stats,resolved:capture.resolvedBuffState,elements};
   }
@@ -290,7 +295,7 @@
   // Derive it from normalized rows, never from the compact ordering hints.
   // A grouped Buff may contribute its full amount or zero. Ignoring conflicts
   // and negative Buffs therefore produces an upper bound even with overrides.
-  const flatObjectives={crit:'extraCritRatePct',delay:'extraAttackDelay',cast:'extraMagicDelay',
+  const flatObjectives={crit:'extraCritRatePct',cast:'extraMagicDelay',
     castPct:'extraMagicDelayPct',reduction:'extraDamageReducePct'};
   function boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,until,timeUp}) {
     const target=s.objectives[0],prop=flatObjectives[target],dir=sign(target);

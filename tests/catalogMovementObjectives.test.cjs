@@ -60,7 +60,25 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  // League prerequisites are checked by the existing mastery activation.
  for(const skill of ['槍','料理','釣り','取引'])s.skillSim.skills[skill]=100;
  const mastery=[{enabled:true,catalogRuleId:'mastery-sea'}];
- assert.equal(c.movementStats([],mastery,{'水泳':100},100,0,'nearSea',{values:{speed:100},rates:null}).swimBonus,17);
+ assert.equal(c.movementStats([],mastery,{'水泳':100},0,'nearSea',{values:{speed:100},rates:null}).swimBonus,17);
+ near(swimCalc(1000,100,400,'nearSea'),5000);
+ near(swimCalc(1000,100,500,'nearSea'),5000);
+ near(swimCalc(1000,100,500,'ordinary'),3000);
+ assert.equal(c.swimBonusLimit(500),400);
+ const extreme={enabled:true,name:'cap fixture',flatSpeed:900,flatMagic:900,extraAC:700,extraAvoid:800,
+    extraFireRes:300,extraWaterRes:300,extraEarthRes:300,extraWindRes:300,extraNeutralRes:300,
+    extraHP:2200,extraMP:2200,extraST:2200,extraMaxWeight:2200,extraCritRatePct:160,extraAttackDelay:-77};
+ const state={...s,composite:[extreme]};
+ for(const world of [0,1]){
+  const inputs={...raw,equipmentBuffWorld:world};
+  const objectives=['speed','castMoveSpeed','swimSpeed','crit','delay','magic','hp','mp','st','weight','avoid','ac','fire','water','earth','wind','neutral'];
+  const opts=ctx.MOECatalogSearch.settingsFor({objectives},state,inputs);
+  const q=ctx.MOECatalogSearch.official(state,inputs,opts).stats;
+  for(const [k,v] of Object.entries({speed:world?120:1000,castMoveSpeed:world?120:600,swimSpeed:world?120:702,
+    crit:100,delay:-60,magic:500,hp:1000,mp:1000,st:500,weight:1000,ac:500,avoid:500,
+    fire:180,water:180,earth:180,wind:180,neutral:180}))near(q[k],v);
+ }
+
   const buff={enabled:true,flatSpeed:25,tags:'test',name:'test move'};
  result=check([ribbon],[buff]);near(result.castMoveSpeed,result.speed*.6*1.15);
  for(const goal of goals){

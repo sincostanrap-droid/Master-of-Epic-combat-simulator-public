@@ -2255,6 +2255,10 @@
   if(+world===1||!(magic||avoid))return null;
   return {magic,avoid};
  }
+ // Normal player reference: War Age uses a post-calculation cap.
+ function limitMovement(value,world=0){
+  return Math.max(0,+world===1?Math.min(120.00000762939453,value):value);
+ }
  function standardMovement(values,rates){
   let speed=values.speed;
   if(!rates)return speed;
@@ -2302,6 +2306,6 @@
   }
   return result;
  }
- const api=Object.freeze({periodRow,hasPeriod:key=>periodRules.has(+key),nativeGroup,completeEquipment,sharedGroup,movementRates,standardMovement,mithrilWeapon,normalizeElement,elementNames,weaponElements,mainAttackSources,gate,collect,incomingElement,incomingFire,incomingWater,magicToHit,records:data.records});
+ const api=Object.freeze({periodRow,hasPeriod:key=>periodRules.has(+key),nativeGroup,completeEquipment,sharedGroup,movementRates,standardMovement,limitMovement,mithrilWeapon,normalizeElement,elementNames,weaponElements,mainAttackSources,gate,collect,incomingElement,incomingFire,incomingWater,magicToHit,records:data.records});
  if(common)module.exports=api;else root.MOE_EQUIPMENT_BUFF_NUMERICS=api;
 })(globalThis);
