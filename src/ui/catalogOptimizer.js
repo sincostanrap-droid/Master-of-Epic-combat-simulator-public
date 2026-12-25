@@ -250,6 +250,9 @@
       '必要スキルの指定なし。';
   }
   function refreshControls() {
+    const tieLabels=['Secondary','Third'].map(id=>find(id)).filter(el=>el.value)
+      .map(el=>el.selectedOptions[0].textContent);
+    text('TieSummary',tieLabels.length?'同点時の優先順位：'+tieLabels.join(' → '):'同点時の優先順位（指定なし）');
     const s=settings(), sustain=s.objectives.includes('sustainedDps'), dps=sustain || s.objectives.includes('attackDps');
     find('Dps').hidden=!dps;
     find('Sustain').hidden=!sustain;
@@ -271,6 +274,12 @@
     const allowOnce=goals.includes('damage') && !dps;
     find('TargetTakenOnceOptions').disabled=!allowOnce;
     if (!allowOnce && s.targetTakenOnce)find('TargetTaken').value='0';
+    const enemyInputs=['TargetCrit','TargetTaken'].map(id=>find(id));
+    const selectedDebuffs=enemyInputs.filter(el=>el.value!==''&&el.value!=='0')
+      .map(el=>el.selectedOptions[0].textContent);
+    const enemySummary=selectedDebuffs.length?selectedDebuffs.join(' ／ '):
+      enemyInputs.some(el=>el.value==='')?'比較元の設定を使用':'なし';
+    text('TargetDebuffsSummary','敵にかけるデバフ：'+enemySummary);
     find('CastBox').hidden=!goals.includes('castEffect');
     find('CastQuery').disabled=find('CastBox').hidden;
     const own=['own','mixed'].includes(s.tech), external=['all','mixed'].includes(s.tech);
@@ -655,7 +664,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-source-ui1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-tie-ui1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -880,9 +889,9 @@
     initialized=true;
     find('Primary').innerHTML=metricOptions(true);
     find('Action').insertAdjacentHTML('beforeend',MOE_TECHNIQUE_DAMAGE.selectionRecords.filter(t=>t.calculationSupported!==false).map(t=>opt(t.key,MOE_TECHNIQUE_DAMAGE.optionLabel(t))).join(''));
-    for (const [id,selected] of [['Secondary','hp'],['Third','slots']]) {
+    for (const id of ['Secondary','Third']) {
       find(id).innerHTML=opt('','指定なし')+metricOptions(true);
-      find(id).value=selected;
+      find(id).value='';
     }
     find('Weapon').insertAdjacentHTML('beforeend',OPTIMIZER_MAIN_WEAPON_SKILLS.map(n=>opt(n,n)).join(''));
     find('MotionCategory').insertAdjacentHTML('beforeend',Object.entries(ATTACK_DPS_WEAPON_CATEGORIES)
