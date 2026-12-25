@@ -35,6 +35,7 @@
       config.inputs.attackType='attack';
       st.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:!!s.critical,sustainMinutes:s.minutes??3,
         weaponCategory:s.motionCategory || st.attackDps?.weaponCategory,
+        gearMotion:s.motionProfile!=null || st.attackDps?.gearMotion===true,
         motionProfile:s.motionProfile || st.attackDps?.motionProfile,
         stDelayBonus:s.stDelayBonus ?? st.attackDps?.stDelayBonus});
     }
@@ -622,7 +623,8 @@
       <div class="coRow"><h3>${esc(label(primary))}${direction(primary)<0?'が低い順':'が高い順'}</h3><span class="coBadge ${ok?'':'coNear'}">${ok?'条件達成':'条件未達'}</span></div>
       <div class="coChoices">${selections}</div>
       ${active?'<div class="coDifference"><b>候補1との違い</b>'+comparisons[active].changes.map(line=>'<div>'+esc(line)+'</div>').join('')+'</div>':''}
-      ${stats.attackDpsMotion ? '<p class="coNote"><b>使用モーション：</b>'+esc(stats.attackDpsMotion.label)+' ／ 動作待ち '+stats.attackDpsMotion.lock.toFixed(3)+'秒 ／ 短縮後ディレイ '+stats.attackDpsMotion.delay.toFixed(3)+'秒 ／ 攻撃周期 '+stats.attackDpsMotion.period.toFixed(3)+'秒</p>':''}
+      ${stats.attackDpsMotion ? '<p class="coNote"><b>使用モーション：</b>'+esc(stats.attackDpsMotion.label.split(' / ')[0])+
+        (stats.attackDpsMotion.provider?'（常時装備：'+esc(stats.attackDpsMotion.provider)+'）':'')+' ／ 動作待ち '+stats.attackDpsMotion.lock.toFixed(3)+'秒 ／ 短縮後ディレイ '+stats.attackDpsMotion.delay.toFixed(3)+'秒 ／ 攻撃周期 '+stats.attackDpsMotion.period.toFixed(3)+'秒</p>':''}
       <p class="coNote">比較元の${esc(label(primary))}：${format(primary,stat(current,primary))}</p>
       ${reasons.length?'<ul class="coReasons">'+reasons.join('')+'</ul>':''}
       ${names.length?metricGrid(beforeStats,afterStats,names):'<p class="coNote">追加の変動項目はありません。</p>'}
@@ -668,7 +670,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-dps-motion1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-dps-motion-gear1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -898,7 +900,8 @@
       find(id).value='';
     }
     find('Weapon').insertAdjacentHTML('beforeend',OPTIMIZER_MAIN_WEAPON_SKILLS.map(n=>opt(n,n)).join(''));
-    find('MotionProfile').innerHTML=attackDpsMotionOptionsHtml('fastest');
+    find('MotionProfile').innerHTML=opt('fastest','装備込みで自動比較')+opt('auto','変身・モーション変更なし')+
+      ATTACK_DPS_GEAR_PROVIDERS.map(p=>opt(p.profile,p.name+'を常時装備')).join('');
     find('MotionCategory').insertAdjacentHTML('beforeend',Object.entries(ATTACK_DPS_WEAPON_CATEGORIES)
       .filter(([key])=>key!=='15').map(([key,name])=>opt(key,name)).join(''));
     for (const key of ['Pets','Food','Tech']) find(key).insertAdjacentHTML('beforeend',

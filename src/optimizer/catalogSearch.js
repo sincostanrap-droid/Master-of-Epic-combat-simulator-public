@@ -81,6 +81,7 @@
     if (s.dps) {
       s.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:s.critical,sustainMinutes:s.minutes,
         weaponCategory:s.motionCategory || st.attackDps?.weaponCategory,
+        gearMotion:s.motionProfile!=null || st.attackDps?.gearMotion===true,
         motionProfile:s.motionProfile || st.attackDps?.motionProfile,
         stDelayBonus:s.stDelayBonus ?? st.attackDps?.stDelayBonus});
       const need=100-s.targetCritPoints;
@@ -111,7 +112,7 @@
       fire:t.fireRes,water:t.waterRes,earth:t.earthRes,wind:t.windRes,neutral:t.neutralRes,
       slots:m.slots.total,pets:m.petParty.total,
       attackDps:m.attackDps?.optimizationSupported ? m.attackDps.continuousDps : null,
-      attackDpsMotion:m.attackDps?.supported ? {label:m.attackDps.motion.label,category:m.attackDps.category,
+      attackDpsMotion:m.attackDps?.supported ? {label:m.attackDps.motion.label,category:m.attackDps.category,provider:m.attackDps.motionProvider?.name,
         lock:m.attackDps.motionLockSec,delay:m.attackDps.delaySec,period:m.attackDps.periodSec} : null,
       sustainedDps:m.sustainedAttack?.supported ? m.sustainedAttack.averageDps : null,
       downtime:m.sustainedAttack?.downtimeSeconds, refreshes:m.sustainedAttack?.refreshes,

@@ -12,7 +12,7 @@
   onclick属性から呼ばれる関数があるため、現時点では module ではなく通常scriptとして読み込みます。
 */
 
-const APP_VERSION = "v1.24.41";
+const APP_VERSION = "v1.24.42";
 const APP_VERSION_NOTE = "攻撃種別の表示調整";
 
 /* 種族係数。攻撃力係数と魔力係数は別管理。 */
@@ -6556,6 +6556,7 @@ function equipmentBuffHasEffect(r) {
   r = resolveEquipmentBuffRow(r);
   const recovery = equipmentBuffRecoveryValues(r);
   return !!(
+    attackDpsMotionProvider(r) ||
     globalThis.MOE_EQUIPMENT_BUFF_NUMERICS?.hasPeriod?.(r.equipBuffTechnicId) ||
     +r.equipBuffAttackPct || +r.equipBuffMagicPct || +r.equipBuffSpeedPct ||
     +r.equipBuffFlatAttack || +r.equipBuffFlatMagic || +r.equipBuffFlatSpeed ||
@@ -10827,11 +10828,13 @@ function optimizerAttachAttackDps(metrics, settings, capture) {
   const r = calculateAttackDps({cfg, weapon:metrics.selectedWeapon,
     currentDamage:Math.floor(metrics.finalDamage), currentHitRatePct:metrics.hitRatePct,
     currentFollowups:metrics.attackFollowups,
+    motionEquipment:capture.normalizedEquipment,motionWorld:metrics.equipmentBuffWorld,
+    motionBuffs:capture.resolvedBuffState?.composite,
     currentWeaponDelay:Math.max(0, metrics.effectiveWeapon.attackInterval), delayAuto});
   const reasons=[];
   if ((capture.resolvedBuffState?.composite||[]).some(row=>row.enabled && !row.excluded && optimizerOneHitBuff(row)))
     reasons.push("次の一撃に限る効果を連続DPSには使用できません");
-  if (!r.supported) reasons.push("武器の種類・モーション・武器ディレイを確認してください");
+  if (!r.supported) reasons.push(r.motionError || "武器の種類・モーション・武器ディレイを確認してください");
   if (!Number.isFinite(metrics.finalDamage) || metrics.damagePrediction?.supported === false
       || metrics.unsupportedBuffs?.length) reasons.push("効果量を計算できない攻撃・Buffがあります");
   if (!Number.isFinite(metrics.hitRatePct)) reasons.push("命中率を計算できません");

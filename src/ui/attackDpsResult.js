@@ -86,7 +86,7 @@ function computeAttackDpsAlpha(metrics=null) {
   const currentDamage = metrics && Number.isFinite(+metrics.finalDamage) ? Math.floor(+metrics.finalDamage) : 0;
   const currentWeaponDelay = weapon && +weapon.weaponAttackInterval > 0 ? +weapon.weaponAttackInterval : 0;
   const delayAuto = collectAttackDpsDelaySources(state,metrics?.equipmentBuffWorld);
-  return calculateAttackDps({cfg, weapon, currentDamage, currentFollowups:metrics?.attackFollowups, currentHitRatePct:metrics?.hitRatePct ?? 100, currentWeaponDelay, delayAuto});
+  return calculateAttackDps({cfg, weapon, motionEquipment:normalizeEquipmentRows(state.equipment), motionWorld:metrics?.equipmentBuffWorld, currentDamage, currentFollowups:metrics?.attackFollowups, currentHitRatePct:metrics?.hitRatePct ?? 100, currentWeaponDelay, delayAuto});
 }
 
 function renderAttackDpsTab(metrics=null) {

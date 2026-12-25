@@ -46,3 +46,21 @@ assert.equal(withWeapon(7117).motionLockSec,.9440000000000001);
 assert.equal(withWeapon(566,true,300).periodSec,1.552);
 assert.equal(withWeapon(999999).supported,false);
 assert.equal(c.normalizeAttackDpsState({motionProfile:'fastest'}).motionProfile,'fastest');
+
+const pendant={officialId:17369,slot:'装飾: 胸',equipBuffEnabled:true,equipBuffTechnicId:7872};
+const tackle={officialId:18635,slot:'防具: 胴',equipBuffEnabled:true,equipBuffTechnicId:9200};
+function withGear(items,overrides={},category='12',motionWorld=0,motionBuffs=null){
+ return c.calculateAttackDps({cfg:{...autoCfg,gearMotion:true,weaponCategory:category,...overrides},
+   currentWeaponDelay:150,motionEquipment:items,motionWorld,motionBuffs});
+}
+assert.equal(withGear([]).motion.label,'通常人型');
+assert.equal(withGear([pendant]).motionLockSec,.768);
+assert.equal(withGear([pendant]).motionProvider.name,'ねこまたのペンダント');
+assert.equal(withGear([{...pendant,enabled:false}]).motion.label,'通常人型');
+assert.equal(withGear([{...pendant,equipBuffEnabled:false}]).motion.label,'通常人型');
+assert.equal(withGear([],{motionProfile:'form477'}).supported,false);
+assert.equal(withGear([pendant],{},'12',0,[]).supported,false);
+assert.equal(withGear([pendant],{},'12',0,[{enabled:true,clientBuffDefinitionId:7872}]).supported,true);
+assert.equal(withGear([pendant,tackle]).supported,false);
+assert.equal(withGear([tackle],{},'19').motionProvider.name,'アメフト ユニフォーム');
+assert.equal(withGear([tackle],{},'19',1).motion.label,'通常人型');

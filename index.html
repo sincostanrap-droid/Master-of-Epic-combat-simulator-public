@@ -1753,7 +1753,7 @@ MoE固有の主な仮定:
                 <label>STの攻撃ディレイ補正（%）<input type="number" id="coStDelay" min="-100" max="100" step="0.1" value="-10"></label>
               </details>
               <label class="coCheck"><input id="coMotion" type="checkbox">モーション上限への到達を必須にする</label>
-              <p class="coNote">「最速候補」は比較対象の中で動作待ちが最短のものを使う理論値です。変身の入手・維持や必要装備は自動で計上しません。実用構成を探すなら使えるモーションを指定してください。クリティカル連打はクリ率100%が条件です。</p>
+              <p class="coNote">自動比較は通常人型・猫又・片手銃のタックルが対象です。変身・モーション変更は必要装備を外さない構成で比較します。使えない装備は探索対象から除外できます。クリティカル連打はクリ率100%が条件です。</p>
               <div id="coSustain" hidden>
                 <div class="coPair">
                   <label>戦闘時間（分）<input id="coMinutes" type="number" min="0.1" max="60" step="0.1" value="3" required></label>
@@ -1884,10 +1884,10 @@ MoE固有の主な仮定:
 </section>
 
 <script src="./src/domain/petParty.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/domain/attackDpsState.js?v=20261225-dps-motion1" defer></script>
+<script src="./src/domain/attackDpsState.js?v=20261225-dps-motion-gear1" defer></script>
 <script src="./src/calc/sustainedAttack.js?v=20261118" defer></script>
 <script src="./src/domain/targetPresets.js?v=20261007-virtual" defer></script>
-<script src="./src/ui/attackDpsResult.js?v=20261222-buff3" defer></script>
+<script src="./src/ui/attackDpsResult.js?v=20261225-dps-motion-gear1" defer></script>
 <script src="./src/ui/attackDpsControls.js?v=20261225-dps-motion1" defer></script>
 <script src="./src/ui/appVersionBadge.js?v=20261018-public-ux" defer></script>
 <script src="./src/ui/mainTabs.js?v=20261221-alpha" defer></script>
@@ -1972,7 +1972,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/petBuffFormulas.js?v=20261102-pet-formulas" defer></script>
 <script src="./src/domain/petBuffCatalog.js?v=20261103-pet-gremlin" defer></script>
 <script src="./src/ui/petBuffCatalog.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/main.js?v=20261225-dps-motion1" defer></script>
+<script src="./src/main.js?v=20261225-dps-motion-gear1" defer></script>
 <script src="./src/ui/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine" defer></script>
@@ -2044,6 +2044,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261225-dps-motion1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261225-dps-motion-gear1" defer></script>
 </body>
 </html>

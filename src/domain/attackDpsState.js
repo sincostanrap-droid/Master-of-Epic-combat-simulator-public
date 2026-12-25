@@ -40,6 +40,33 @@ const ATTACK_DPS_FASTEST = Object.freeze(Object.fromEntries(Object.keys(ATTACK_D
     .reduce((best,id)=>ATTACK_DPS_MOTION_PROFILES[id].timings[category][index] <
       ATTACK_DPS_MOTION_PROFILES[best].timings[category][index]?id:best,'form8'))
 ])));
+const ATTACK_DPS_GEAR_PROVIDERS = Object.freeze([
+  {profile:'form477',id:17369,buff:7872,slot:'装飾: 胸',name:'ねこまたのペンダント'},
+  {profile:'motion751',id:18635,buff:9200,slot:'防具: 胴',name:'アメフト ユニフォーム',category:19,notWar:true}
+]);
+function attackDpsMotionProvider(row) {
+  if (!row || row.enabled===false || row.equipBuffEnabled===false) return null;
+  return ATTACK_DPS_GEAR_PROVIDERS.find(rule=>row.slot===rule.slot &&
+    (+row.officialId===rule.id || row.catalogId==='official-defense-'+rule.id ||
+      (!row.officialId && !row.catalogId && row.name===rule.name)) &&
+    Number(row.equipBuffTechnicId || row.technicId || String(row.equipBuffCatalogId||'').replace(/^technic-/,''))===rule.buff) || null;
+}
+function attackDpsGearMotion(cfg,category,equipment,world,activeBuffs) {
+  const equipped=(equipment||[]).map(attackDpsMotionProvider).filter(Boolean)
+    .filter(p=>!(p.notWar && +world===1));
+  if (equipped.length>1) return {error:'変身とモーション変更の併用は効果順が未確認です。どちらかの装備を外してください。'};
+  const provider=equipped[0];
+  if (provider && activeBuffs && !activeBuffs.some(b=>b.enabled&&!b.excluded&&!b._suppressedByGroup&&+b.clientBuffDefinitionId===provider.buff))
+    return {error:provider.name+'の効果が有効ではありません。'};
+  if (provider?.category && category!==provider.category)
+    return {error:provider.name+'装備時は、片手銃以外の攻撃周期を確認できていません。'};
+  const profile=provider?.profile || 'auto';
+  if (cfg.motionProfile!=='fastest' && cfg.motionProfile!==profile)
+    return {error:ATTACK_DPS_GEAR_PROVIDERS.find(p=>p.profile===cfg.motionProfile)?.name
+      ? '選択したモーションの維持に '+ATTACK_DPS_GEAR_PROVIDERS.find(p=>p.profile===cfg.motionProfile).name+' の常時装備が必要です。'
+      : '選択したモーションと有効な装備効果が一致しません。'};
+  return {profile,provider};
+}
 function attackDpsResolvedProfile(cfg,category) {
   if (cfg.motionProfile === 'fastest') return ATTACK_DPS_MOTION_PROFILES[ATTACK_DPS_FASTEST[category]?.[cfg.criticalCancel?1:0]];
   if (cfg.motionProfile === 'tackleGun') return Object.values(ATTACK_DPS_MOTION_PROFILES).find(p=>p.label.split(' / ').includes('ショルダー タックル'));
@@ -187,6 +214,7 @@ function calculateAttackDps({
   currentFollowups=null,
   currentHitRatePct=100,
   currentWeaponDelay=0,
+  motionEquipment=null, motionWorld=0, motionBuffs=null,
   delayAuto={equipmentTotal:0, buffTotal:0, total:0, sources:[], pctSources:[]}
 }={}) {
   cfg = normalizeAttackDpsState(cfg);
@@ -238,14 +266,16 @@ function calculateAttackDps({
   const reuseInput=f(reuseSkill*f((100+manualBonus)/100));
   const reuseUpdates=Math.trunc(f(reuseInput*f((100+stBonus)/100)));
   const delaySec = reuseUpdates * .016;
-  const motion = attackDpsResolvedProfile(cfg,category);
+  const gearMotion=cfg.gearMotion===true ? attackDpsGearMotion(cfg,category,motionEquipment,motionWorld,motionBuffs) : null;
+  const motion = gearMotion?.error ? null : attackDpsResolvedProfile(gearMotion?{...cfg,motionProfile:gearMotion.profile}:cfg,category);
   const timing = motion?.timings[category];
   const legacyKey=attackDpsWeaponMotionKey(weapon);
   const legacyMismatch=Object.prototype.hasOwnProperty.call(ATTACK_DPS_REMOTE_MOTIONS,cfg.motionProfile) && cfg.weaponDelaySource!=='manual' && legacyKey!==cfg.motionProfile;
   const reuseSupported=Object.prototype.hasOwnProperty.call(ATTACK_DPS_WEAPON_CATEGORIES,category);
   const supported = !!timing && reuseSupported && !legacyMismatch && cfg.manualAttackBonus && (weaponDelay>0 || category===1);
 
-  if (!timing) warnings.push("武器のモーション種別を指定してください。未確認の組み合わせには別の武器の周期を流用しません。");
+  if (gearMotion?.error) warnings.push(gearMotion.error);
+  if (!timing && !gearMotion?.error) warnings.push("武器のモーション種別を指定してください。未確認の組み合わせには別の武器の周期を流用しません。");
   if (legacyMismatch) warnings.push("保存されたモーションと現在の武器種が一致しません。モーションを選び直してください。");
   if (!cfg.manualAttackBonus) warnings.push("自動入力の補正は未対応です。手動アタックの条件で計算してください。");
   warnings.push("標準の16ms更新を前提とする理論値です。無限刃・特殊キャンセル・追加の速度効果・通信遅延は含みません。");
@@ -300,7 +330,7 @@ function calculateAttackDps({
   const expectedTotalDamage = expectedDamagePerHit * hitRate * hitCount;
 
   return {
-    cfg, weapon, category, motion, supported, damage, currentDamage, weaponDelay, currentWeaponDelay,
+    cfg, weapon, category, motion, motionProvider:gearMotion?.provider, motionError:gearMotion?.error, supported, damage, currentDamage, weaponDelay, currentWeaponDelay,
     equipBuffRaw, equipBuffCapped, delayAuto, attackDelayBuff, stBonus, manualBonus,
     delayMultiplier, unarmedBaseDelay, baseReuseDelay, shortenedDelay, delaySec, fps, damageFrame, damageFrameSec,
     motionLockSec, periodSec, motionBudget, skillMotionBudget, simSeconds, hitRate, hitCount, expectedTotalDamage,

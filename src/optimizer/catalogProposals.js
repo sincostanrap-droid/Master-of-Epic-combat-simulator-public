@@ -149,7 +149,8 @@
         e.total=sum(e.total,b.vec);
         e.tokens.push(...b.groups);
       }
-      e.useful=!!e.grantees || e.total.some(v=>v!==0) || e.base.some(v=>v!==0) || e.weapon || e.slot===2 ||
+      e.dpsMotion=s.dps && s.attackDps?.gearMotion && e.slot!=null ? attackDpsMotionProvider(e.row||e.item) : null;
+      e.useful=!!e.dpsMotion || !!e.grantees || e.total.some(v=>v!==0) || e.base.some(v=>v!==0) || e.weapon || e.slot===2 ||
         (s.dps && e.rows?.some(row=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(row)));
       e.baseScore=objectives.reduce((sum,a)=>sum+e.total[a.idx]*a.factor,0);
       if(skillPlan) e.budgetSkills=e.rows ? skillPlan(st,s,[],[e]).entries.filter(r=>r.sources.length).map(r=>[r.skill,r.value])
@@ -179,6 +180,12 @@
       return !(seek==='銃器' && e.both!==(category==='13'));
     };
     const weapons=hands.filter(canUseMain);
+    const motionPieces=body.flat().filter(e=>e.dpsMotion && !(e.dpsMotion.notWar && s.world===1));
+    function permitsMotion(e,main) {
+      const p=e.dpsMotion,profile=s.attackDps.motionProfile;
+      return (profile==='fastest'||profile===p.profile) &&
+        (!p.category || attackDpsCategory(s.attackDps,main?.row||main?.item)===p.category);
+    }
     if (s.dps && !weapons.length) throw Error('DPSを計算できる武器がありません。武器の攻撃間隔と分類を確認してください。分類データのない武器は「武器のモーション区分」を手動で指定できます。');
     function merit(vec,at,scale=1,conversionBias=1) {
       let score=0;
@@ -334,6 +341,11 @@
       }
       if (!mainWeapon(selected)) pick(weapons,!!s.weapon || s.dps || !!selected[2]);
       const main=mainWeapon(selected);
+      if (main && motionPieces.length && !selected.some(e=>e?.dpsMotion) && !anchor) {
+        const eligible=motionPieces.filter(e=>permitsMotion(e,main));
+        if (s.attackDps.motionProfile!=='fastest' || s.attackDps.criticalCancel && seed%3!==1)
+          pick(eligible,true);
+      }
       if (main?.projectile && !selected[2]) pick(body[2],true);
       for (const i of [0,1]) if (!selected[i] && !main?.both) {
         pick(body[i].filter(e=>!e.weapon || i===1 && selected[0]?.weapon && !e.projectile));
@@ -450,6 +462,7 @@
           const conflict=buffs.some(b=>conflicts(add,b));
           const v=(conflict?add.base:add.total).map((x,k)=>x-(old?.total[k]||0));
           const score=merit(v,at,2);
+          if (add.dpsMotion && permitsMotion(add,mainWeapon(gear))) queue(add,old?[old]:[],10);
           candidates.push({add,score,raw:merit(v,at,0)});
         }
         // Include strong pieces that would violate a constraint in isolation.
