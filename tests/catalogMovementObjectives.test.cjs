@@ -20,32 +20,48 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  }
  const s=vm.runInContext('DEFAULT_STATE()',ctx);s.equipment=[];s.composite=[];
  s.skillSim.skills['集中力']=100;
- const raw={raceSelect:'newtar',str:100,spirit:100,weaponDamage:10,weaponSkill:100,techMultiplier:1,atkCap:500};
+ const raw={raceSelect:'newtar',str:100,spirit:100,speed:100,weaponDamage:10,weaponSkill:100,techMultiplier:1,atkCap:500};
  const goals=['swimSpeed','castMoveSpeed'];
- const check=(gear=[],buffs=[],extra={})=>{
+ const check=(gear=[],buffs=[],extra={},swimMap='ordinary')=>{
    const state={...s,equipment:gear,composite:buffs};
-   const inputs={...raw,...extra}; const opts=ctx.MOECatalogSearch.settingsFor({objectives:goals},state,inputs);
+   const inputs={...raw,...extra}; const opts=ctx.MOECatalogSearch.settingsFor({objectives:goals,swimMap},state,inputs);
    return ctx.MOECatalogSearch.official(state,inputs,opts).stats;
  };
  const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-4,[a,b].join(' != '));
  let base=check();
- assert.equal(base.swimSpeed,0);near(base.castMoveSpeed,base.speed*.6);
+ near(base.swimSpeed,20);assert.equal(base.swimBonus,0);near(base.castMoveSpeed,base.speed*.6);
  const entries=ctx.equipmentCatalogItems();
  const gear=name=>{const i=entries.find(i=>i.name===name);assert.ok(i,name);return {...ctx.catalogEquipmentToRow(i),enabled:true}};
  const fin=gear('サブマリン フィン');const dress=gear('アクア マーメイド ドレス');
  const ribbon=gear('マジカル リボン');
- assert.equal(check([fin,dress]).swimSpeed,18);
- assert.equal(check([{...fin,enabled:false},dress]).swimSpeed,10);
+ assert.equal(check([fin,dress]).swimBonus,18);
+ assert.equal(check([{...fin,enabled:false},dress]).swimBonus,10);
  const mermaid=gear('マーメイドの尾ヒレ');
- assert.equal(check([mermaid]).swimSpeed,80);
+ assert.equal(check([mermaid]).swimBonus,80);
  let result=check([ribbon]);near(result.castMoveSpeed,result.speed*.6*1.15);
  result=check([ribbon],[],{equipmentBuffWorld:1});near(result.castMoveSpeed,result.speed*.6);
  const a={enabled:true,clientBuffDefinitionId:'449',name:'キャスティング ムーブ'};
  result=check([ribbon],[a]);near(result.castMoveSpeed,result.speed*.6*1.15*1.18);
- const sub=entries.find(i=>i.officialId===23599);assert.equal(check([{...ctx.catalogEquipmentToRow(sub),enabled:true}]).swimSpeed,10);
+ const sub=entries.find(i=>i.officialId===23599);assert.equal(check([{...ctx.catalogEquipmentToRow(sub),enabled:true}]).swimBonus,10);
  const swimBuff={enabled:true,clientBuffDefinitionId:'6896',name:'シャチ モード'};
- assert.equal(check([], [swimBuff,{...swimBuff}]).swimSpeed,80);
- const buff={enabled:true,flatSpeed:25,tags:'test',name:'test move'};
+ assert.equal(check([], [swimBuff,{...swimBuff}]).swimBonus,80);
+ const swimCalc=(speed,skill,bonus,map)=>c.waterSpeed({values:{speed},rates:null},skill,bonus,map);
+ near(swimCalc(100,0,0,'ordinary'),20);
+ near(swimCalc(100,100,0,'ordinary'),60);
+ near(swimCalc(100,100,17,'ordinary'),70.2);
+ near(swimCalc(100,0,0,'nearSea'),60);
+ near(swimCalc(100,100,0,'nearSea'),100);
+ near(swimCalc(100,100,17,'nearSea'),117);
+ near(swimCalc(80,100,50,'ordinary'),72);
+ near(swimCalc(120,0,10,'ordinary'),26.4);
+ assert.ok(swimCalc(120,100,30,'ordinary') > swimCalc(80,100,50,'ordinary'));
+ s.skillSim.skills['水泳']=100;
+ near(check().swimSpeed,60);near(check([],[],{},'nearSea').swimSpeed,100);
+ // League prerequisites are checked by the existing mastery activation.
+ for(const skill of ['槍','料理','釣り','取引'])s.skillSim.skills[skill]=100;
+ const mastery=[{enabled:true,catalogRuleId:'mastery-sea'}];
+ assert.equal(c.movementStats([],mastery,{'水泳':100},100,0,'nearSea',{values:{speed:100},rates:null}).swimBonus,17);
+  const buff={enabled:true,flatSpeed:25,tags:'test',name:'test move'};
  result=check([ribbon],[buff]);near(result.castMoveSpeed,result.speed*.6*1.15);
  for(const goal of goals){
   await ctx.onmessage({data:{type:'run',id:2,request:{state:{...s,equipment:[fin,dress,ribbon]},inputs:raw,

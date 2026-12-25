@@ -35,6 +35,8 @@
     s.conditions=s.conditions.map(c=>({...c}));
     const targets=[...s.objectives,...s.conditions.map(c=>c.key)];
     s.movementGoal=targets.some(k=>k==='swimSpeed'||k==='castMoveSpeed');
+    s.swimMap=s.swimMap==='nearSea' && (+inputs.equipmentBuffWorld||0)!==1?'nearSea':'ordinary';
+    s.swimFactor=C.swimFactor(st.skillSim.skills['水泳'],s.swimMap);
     s.petGoal=targets.includes('petExp');
     s.boostGoal=s.petGoal||targets.some(k=>k.startsWith('element:'));
     if(targets.includes('castEffect')){
@@ -164,7 +166,7 @@
     const rows=capture.resolvedBuffState.composite;
     const elements=s.boostGoal || s.castTarget ? C.elementBoostPercents(rows,m,s) : null;
     if(s.boostGoal)Object.assign(stats,C.boostStats(rows,m,s,elements));
-    if(s.movementGoal)Object.assign(stats,C.movementStats(capture.normalizedEquipment,rows,st.skillSim.skills['集中力'],m.stats.speed,s.world));
+    if(s.movementGoal)Object.assign(stats,C.movementStats(capture.normalizedEquipment,rows,st.skillSim.skills,m.stats.speed,s.world,s.swimMap,capture.movementInputs));
     if(s.castTarget)stats.castEffect=s.evaluateCast(st,m,elements);
     return {m,stats,resolved:capture.resolvedBuffState,elements};
   }

@@ -92,13 +92,13 @@
   const esc=value=>escapeHtml(String(value??''));
   const labels={attack:'攻撃力',damage:'1回のダメージ',castEffect:'指定Buffの効果量',petExp:'ペット経験値倍率',...Object.fromEntries([... '火水風地無'].map(x=>['element:'+x+'属性',x+'属性強化'])),attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
     magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',weight:'最大所持重量',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
-    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',swimSpeed:'水中移動速度',castMoveSpeed:'詠唱移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
+    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',swimSpeed:'水中移動速度',swimBonus:'泳ぎ速度補正',castMoveSpeed:'詠唱移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
     wind:'耐風属性',neutral:'耐無属性',slots:'Buff枠',pets:'自分のペット',hitRate:'命中率'};
   const direction=k=>['slots','pets','delay','cast','castPct'].includes(k)?-1:1;
   const objectives=()=>['Primary','Secondary','Third'].map(val).filter(Boolean);
   const label=k=>labels[k] || (k.startsWith('skill:')?k.slice(6)+'強化':k);
   const stat=(o,k)=>k.startsWith('skill:') ? (o?.[k] || 0) : o?.[k];
-  const unit=k=>k==='swimSpeed'?' pt':k==='petExp'?'倍':k.startsWith('element:') ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
+  const unit=k=>k==='swimBonus'?' pt':k==='petExp'?'倍':k.startsWith('element:') ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
   const digits=k=>k==='petExp'?2:['hp','mp','st','slots','pets'].includes(k)?0:1;
   const format=(k,n)=>Number.isFinite(n)?(k==='petExp'?n.toFixed(2):fmt(n,digits(k)))+unit(k):'—';
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
@@ -110,7 +110,7 @@
   let worker=null, ready=false, pending=null, serial=0, busy=false, initialized=false, timer, runStart, request,
     found=[], current, currentElements, active=0, stopTime=0;
   function metricOptions(goal) {
-    const keys=Object.keys(labels).filter(k=>k!=='pets' && (goal || k!=='castEffect') && (goal || !['slots','attackDps','sustainedDps'].includes(k)));
+    const keys=Object.keys(labels).filter(k=>!['pets','swimBonus'].includes(k) && (goal || k!=='castEffect') && (goal || !['slots','attackDps','sustainedDps'].includes(k)));
     return keys.map(k=>opt(k,label(k)+(goal ? direction(k)<0?' 最小':' 最大':''))).join('')+
       '<optgroup label="スキル強化">'+SKILL_SIM_ALL.map(k=>opt('skill:'+k,k+'強化')).join('')+'</optgroup>';
   }
@@ -130,7 +130,7 @@
   }
   function settings() {
     return {
-      objectives:objectives(),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
+      objectives:objectives(),swimMap:val('SwimMap'),equipment:val('Equipment'),food:val('Food'),tech:val('Tech'),pets:val('Pets'),
       targetCrit:targetAmount('TargetCrit'),targetTaken:targetAmount('TargetTaken'),targetTakenOnce:val('TargetTaken').startsWith('once:'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
       maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),castLabel:castLabel,ownMagic:num('OwnMagic'),
@@ -281,6 +281,7 @@
     find('SingleStrike').disabled=dps;
     find('Quality').disabled=find('Enhancement').disabled=find('MithrilElement').disabled=s.equipment!=='all';
     const goals=[...s.objectives,...s.conditions.map(c=>c.key)];
+    find('SwimBox').hidden=!goals.includes('swimSpeed');
     const damageGoal=goals.includes('damage');
     find('ActionBox').hidden=!damageGoal;
     refreshActionSkills(s,damageGoal);
@@ -312,7 +313,7 @@
     const parts=[];
     if (s.tech==='mixed') parts.push('自己Buffは現在のスキル・魔力 '+s.ownMagic+'、外部支援の既定値はスキル '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
     find('PetBoosts').hidden=!goals.includes('petExp');
-    if (goals.includes('swimSpeed')) parts.push('水中移動速度は確認済みの泳ぎ速度加算（pt）で比較します。スキルの基礎値は固定。未確認の水中倍率・特殊移動や実測距離は含みません。');
+    if (goals.includes('swimSpeed')) parts.push('水中移動速度は現在の水泳スキル・移動速度・泳ぎ速度補正から推定します。完全に潜った通常遊泳が対象。水面・浮上や特殊移動は含めません。War Ageは通常マップ扱いです。');
     if (goals.includes('castMoveSpeed')) parts.push('詠唱移動が可能な通常詠唱を想定。移動速度、現在の集中力、確認済みの詠唱移動倍率で比較します。移動不可の魔法・特殊動作は対象外です。');
     if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
@@ -621,7 +622,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-movement1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-swim2',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();

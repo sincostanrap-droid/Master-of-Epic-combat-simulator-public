@@ -3,14 +3,16 @@
 (function(g) {
   'use strict';
   const sum=(a,b)=>a.map((x,i)=>x+b[i]);
-  function projection(raw,key,base,inputs,action,castSkill,castElement) {
+  function projection(raw,key,base,inputs,action,castSkill,castElement,swimFactor) {
     const percent=(name,reference)=> (raw[name]||0) + (raw[name+'Pct']||0)*reference/100;
     const weapon=raw.weapon || 0;
     const magic=percent('magic',Math.max(80,base.magic));
     if (key==='castEffect')return (raw['skill:'+castSkill]||0)+(castSkill==='強化魔法'?magic*.3:0)+(raw[castElement]||0);
-    if (key==='speed' || key==='castMoveSpeed') {
-      const speed=percent('speed',Math.max(100,base.speed))+
-        ((raw.convMagicSpeedRate||0)*Math.max(80,base.magic)+(raw.convAvoidSpeedRate||0)*base.avoid)/100;
+    if (key==='speed' || key==='castMoveSpeed' || key==='swimSpeed') {
+      const baseMove=percent('speed',Math.max(100,base.speed));
+      const conversion=((raw.convMagicSpeedRate||0)*Math.max(80,base.magic)+(raw.convAvoidSpeedRate||0)*base.avoid)/100;
+      if(key==='swimSpeed')return swimFactor*(baseMove+(Math.max(100,base.speed)+baseMove)*(raw.swimSpeed||0)/100)+conversion;
+      const speed=baseMove+conversion;
       if (key==='speed')return speed;
       // Ordering hint only: the exact search reevaluates products and the cap.
       const ref=base.speed>0?base.castMoveSpeed/base.speed:0.4;
@@ -114,7 +116,7 @@
     const dpsWeight=objectives.filter(a=>dims[a.idx]==='attackDps'||dims[a.idx]==='sustainedDps')
       .reduce((total,a)=>total+a.factor,0);
     function vector(effects,cost=0) {
-      const a=dims.map(k=>projection(effects,k,baseline,inputs,action,s.castSkill,s.castElement));
+      const a=dims.map(k=>projection(effects,k,baseline,inputs,action,s.castSkill,s.castElement,s.swimFactor));
       if(petIdx>=0)a[petIdx]=100*Math.log1p((effects.petExp||0)/100);
       if (shortIdx!==-1) a[shortIdx]=Math.max(effects['shorten:全武器']||0,effects['shorten:'+skill]||0);
       if (slotIdx!==-1) a[slotIdx]=cost;

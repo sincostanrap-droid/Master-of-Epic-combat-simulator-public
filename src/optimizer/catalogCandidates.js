@@ -185,11 +185,24 @@
     return {swimSpeed:world===1&&presentOnly?0:(swim?.value??reviewedSwim.get(id)??0),
       castFactor:cast && !(cast[1]&&world===1)?cast[0]:1};
   }
-  function movementStats(equipment,rows,skill,speed,world) {
+  // Actual in-game display scale, not distance per second. Regular underwater
+  // and near-sea test points (skill 0 and 100) are separate map assumptions.
+  const swimFactor=(skill,map)=> (map==='nearSea'?.60:.20)+.004*Math.max(0,Math.min(100,Number(skill)||0));
+  function waterSpeed(movement,skill,addition,map,world=0) {
+    const raw=Math.fround(Math.fround(movement.values.speed*swimFactor(skill,map))*
+      Math.fround(Math.max(0,100+addition)*Math.fround(.01)));
+    const result=MOE_EQUIPMENT_BUFF_NUMERICS.standardMovement({...movement.values,speed:raw},movement.rates);
+    return Math.max(0,world===1?Math.min(120.00000762939453,result):result);
+  }
+  function movementStats(equipment,rows,skills,speed,world,swimMap,movement) {
     let swimSpeed=0,cast=1;
     for(const row of equipment)if(row.enabled!==false&&!row.excluded)swimSpeed+=swimBody(row);
     const seen=new Set();
     for(const row of rows)if(activeBoostRow(row)){
+      if(row.catalogRuleId==='mastery-sea'&&!seen.has('mastery-sea')){
+        seen.add('mastery-sea');
+        swimSpeed+=17;
+      }
       const id=boostId(row);
       if(!id||seen.has(id))continue;
       seen.add(id);
@@ -197,9 +210,9 @@
       swimSpeed+=m.swimSpeed;
       cast=Math.fround(cast*Math.fround(m.castFactor));
     }
-    const k=Math.max(0,Math.min(214748.3647,Number(skill)||0));
+    const k=Math.max(0,Math.min(214748.3647,Number(skills['集中力'])||0));
     const factor=MOE_COMBAT_CASTING_NUMERICS.movement(k,Math.min(3,cast)).factor;
-    return {swimSpeed,castMoveSpeed:speed*factor};
+    return {swimSpeed:waterSpeed(movement,skills['水泳'],swimSpeed,swimMap,world),swimBonus:swimSpeed,castMoveSpeed:speed*factor};
   }
   function values(row, isBuff, world=0) {
     const out = {};
@@ -660,5 +673,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({movementStats,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({movementStats,swimFactor,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

@@ -135,6 +135,7 @@ function computeMetrics(st, inputs, resolvedCapture=null, preparedEvaluation=nul
     attackReference:values=>addConversions(Math.max(0,values.attackCache,ordinaryAttack(values.attackCache)),conversionAt(values)),
     hitReference:values=>Math.max(0,values.hitCache,hitWithMagic(values).after)
   });
+  if(resolvedCapture)resolvedCapture.movementInputs={values:ordered.values,rates:movementRates};
   const movementSpeed=movementAt(ordered.values);
   const stats = {...baseStats,magic:ordered.values.magic,speed:f(movementSpeed)};
   const defense = ordered.values.defense;
