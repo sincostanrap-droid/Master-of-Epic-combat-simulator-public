@@ -66,6 +66,13 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
   assert.equal(choice.ok,!skillBudget);
  }
 
+ const armor={name:'armor',slot:'防具: 頭',skillRequirements:[{name:'着こなし',required:91}]};
+ const sword={name:'sword',slot:0,skillRequirements:[{name:'刀剣',required:81}]};
+ const worn=[armor,sword];
+ const castOnly={kind:'tech',rows:[],setupGear:[{name:'swap armor',slot:'防具: 胴',requirements:[{name:'着こなし',required:100}]}]};
+ assert.equal(planFor(base,{objectives:['damage']},worn,[castOnly]).total,81);
+ assert.equal(planFor(base,{objectives:['ac']},worn,[castOnly]).total,172);
+ assert.equal(planFor(base,{objectives:['damage'],conditions:[{key:'ac',value:80}]},worn,[castOnly]).total,172);
  const c=ctx.MOECatalogCandidates, castSt=structuredClone(base);
  castSt.skillSim.skills['暗黒命令']=1;
  castSt.skillSim.skills['生命力']=60;

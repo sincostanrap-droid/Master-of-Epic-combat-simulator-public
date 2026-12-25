@@ -601,7 +601,7 @@
       ${planText?'<ul>'+planText+'</ul>':''}
       ${plan.external.length?'<p>外部支援・食べ物・ペット（本人のスキル枠外）：'+esc(plan.external.join('、'))+'</p>':''}
       ${plan.unknown.length?'<p>必要条件未確認：'+esc(plan.unknown.join('、'))+'</p>':''}
-      <p>技を使用する順番・持ち替え・発動成功率までは保証しません。</p>
+      <p>防具・装飾の着こなしは、ACが目標または条件のときだけ算入します。技の使用順・持ち替え・発動成功率までは保証しません。</p>
       </details></section>`:'';
     const resultHtml=`<section class="coPanel coRanking">
       <div class="coRow"><h3>${esc(label(primary))}${direction(primary)<0?'が低い順':'が高い順'}</h3><span class="coBadge ${ok?'':'coNear'}">${ok?'条件達成':'条件未達'}</span></div>
@@ -652,7 +652,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-castgear1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-acbudget1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();

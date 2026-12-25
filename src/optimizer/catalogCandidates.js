@@ -320,10 +320,15 @@
       return have >= +(r.required ?? r.min ?? 0) && (r.max == null || have <= +r.max);
     });
   }
+  function loadoutRequirements(requirements,slot,countArmorClass){
+    const armor=/^(?:防具|装飾):/.test(typeof slot==='number'?slots[slot]||'':slot||'');
+    return (requirements||[]).filter(r=>!(armor&&!countArmorClass&&(r.name||r.skill)==='着こなし'));
+  }
   // Budget counts native/base skill, not bonuses on the casting gear.
   // Intersect per-skill requirements; a skill shared by five techniques is paid once.
   function skillPlan(st,s,gear,units) {
     const skills=st.skillSim.skills, cap=st.skillSim.cap || 850;
+    const countArmorClass=s.objectives?.includes('ac')||s.conditions?.some(c=>c.key==='ac');
     const initial=new Map(Object.entries(skills).filter(([,n])=>n>0)
       .map(([skill,n])=>[skill,{min:Math.round(n*10),max:1000,sources:[]}]));
     const shared=[], choices=[], unknown=new Set(), externalNames=new Set();
@@ -373,7 +378,7 @@
       if(!u?.setupGear?.length) return;
       const choices=u.setupSetSlots?.length?u.setupSetSlots.map(slot=>u.setupGear.filter(item=>item.slot===slot)):[u.setupGear];
       for(const options of choices)if(options.length)
-        take(options.map(item=>gate(item.requirements||[],item.name+'（発動時）')));
+        take(options.map(item=>gate(loadoutRequirements(item.requirements,item.slot,false),item.name+'（発動時）')));
     }
     if(s.castPlanRule?.wikiRow) {
       const rule=s.castPlanRule;
@@ -381,7 +386,7 @@
       if(s.castGear?.setupGear)withCastGear(s.castGear);
       else take(add(normalize(rule.name)));
     }
-    for(const e of gear)if(e?.skillRequirements?.length)shared.push(...gate(e.skillRequirements,e.name));
+    for(const e of gear)if(e?.skillRequirements?.length)shared.push(...gate(loadoutRequirements(e.skillRequirements,e.slot,countArmorClass),e.name));
     for(const u of units){
       withCastGear(u);
       if(u.kind!=='tech'){u.rows.forEach(r=>externalNames.add(r.name));continue;}
@@ -431,6 +436,7 @@
   function equipmentPool(st,s,policy,progress) {
     const pool=slots.map(()=>[]), locked=new Map(), excluded=new Set(), registered=new Set();
     const skills=st.skillSim.skills;
+    const countArmorClass=s.objectives?.includes('ac')||s.conditions?.some(c=>c.key==='ac');
     const saved=normalizeEquipmentRows(st.equipment);
     const banned=new Set(s.excluded || []);
     const pins=new Set((s.pins||[]).map(p=>p.key));
@@ -449,7 +455,7 @@
       if (i<0) return reject('不明な部位です。');
       if (row?.optimizerExcluded || excluded.has(id) || (enforce && policy[id]==='excluded') || banned.has(key) || (id && banned.has('item:'+id))) return reject('除外指定があります。');
       if (item && s.gender && item.equipGender && item.equipGender!=='ALL' && item.equipGender!==s.gender) return reject('性別条件を確認してください。');
-      const req = row ? (row.weaponReq?.some(r=>r.required) ? row.weaponReq : row.armorRequirements) : item.requirements || item.weaponReq;
+      const req = loadoutRequirements(row ? (row.weaponReq?.some(r=>r.required) ? row.weaponReq : row.armorRequirements) : item.requirements || item.weaponReq,slot,countArmorClass);
       if (s.requireSkills && !skillOK(req,skills)) return reject('スキルが不足しています。');
       const isWeapon = i<2 && (row ? weaponRowHasCalcData(row) : item.category==='weapon');
       const weaponSkills = !isWeapon ? [] : row ? optimizerWeaponSkillNames(row) :
