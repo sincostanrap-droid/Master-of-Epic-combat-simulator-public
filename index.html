@@ -66,7 +66,7 @@ MoE固有の主な仮定:
   <!-- __MOE_SKILL_UI_FINAL_COMPOUND_SHIP_CLEANUP_V6__: skill knowledge panel hidden; compound ship button lives in toolbar -->
 <link rel="stylesheet" href="./styles/catalogWorkspace.css?v=20261007-weapon-destination">
 <link rel="stylesheet" href="./styles/settingsCompact.css?v=20261009-rotation-target">
-<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261225-cast-ui1">
+<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261225-source-ui1">
 </head>
 <body>
 <h1>Master of Epic 戦闘シミュレーター</h1>
@@ -1685,9 +1685,8 @@ MoE固有の主な仮定:
             <h3><span class="coStep">1</span> 比較するキャラクター</h3>
             <div class="coIntro">
               <p class="coNote">比較元と伸ばしたい数値を選べば、装備とBuffの組み合わせを探せます。</p>
-              <button type="button" id="coTryExample">弓の例を読み込む</button>
             </div>
-            <label>比較元<select id="coSource"><option value="current">現在の構成</option><option value="sample">弓の設定例を試す</option><option value="import">構成JSON・TSVを試す</option></select></label>
+            <label>比較元<select id="coSource"><option value="current">現在の構成</option><option value="import">構成ファイルを読み込む</option></select></label>
             <div id="coImport" hidden>
               <p class="coNote">「保存・読込」で出力した構成全体を、このタブだけで比較します。登録や上書きは行いません。</p>
               <input id="coFile" type="file" accept=".json,.tsv,.txt" aria-label="構成ファイルを選択">
@@ -1917,10 +1916,10 @@ MoE固有の主な仮定:
 <script src="./src/data/generated/catalogUpdate20261211.generated.js?v=20261211" defer></script>
 <script src="./src/data/generated/catalogUpdate20261216.generated.js?v=20261216" defer></script>
 <script src="./src/data/generated/catalogUpdate20261222.generated.js?v=20261222" defer></script>
-<script src="./src/calc/equipmentBuffNumerics.js?v=20261225-cast-ui1-20261222-buff3" defer></script>
+<script src="./src/calc/equipmentBuffNumerics.js?v=20261225-source-ui1-20261222-buff3" defer></script>
 <script src="./src/calc/techniqueDamage.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/attackTechniqueControls.js?v=20261018-final-display" defer></script>
-<script src="./src/calc/core.js?v=20261225-cast-ui1-20261222-target-heavy1" defer></script>
+<script src="./src/calc/core.js?v=20261225-source-ui1-20261222-target-heavy1" defer></script>
 <script src="./src/calc/clientNativeBuffSlotReference.js?v=20261010-combat2" defer></script>
 <script src="./src/calc/clientStatCacheReference.js?v=20261011-numerics" defer></script>
 <script src="./src/calc/clientNativeBaseConversionReference.js?v=20261011-numerics" defer></script>
@@ -1966,7 +1965,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/petBuffFormulas.js?v=20261102-pet-formulas" defer></script>
 <script src="./src/domain/petBuffCatalog.js?v=20261103-pet-gremlin" defer></script>
 <script src="./src/ui/petBuffCatalog.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/main.js?v=20261225-cast-ui1" defer></script>
+<script src="./src/main.js?v=20261225-source-ui1" defer></script>
 <script src="./src/ui/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine" defer></script>
@@ -2038,6 +2037,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261225-cast-ui1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261225-source-ui1" defer></script>
 </body>
 </html>

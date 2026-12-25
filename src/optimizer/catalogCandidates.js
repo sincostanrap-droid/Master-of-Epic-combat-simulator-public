@@ -184,9 +184,6 @@
     for (const pet of MOE_PET_BUFF_CATALOG.catalogs) out.push(['pet:'+pet.id,pet.name+'　'+pet.mode,'ペット']);
     return out;
   }
-  function exampleEquipment() {
-    return ['official-weapon-583','wiki-ammo-arrow-2'].map(id=>byId.get(id)).filter(Boolean).map(i=>toRow(i,{},i.slot));
-  }
   function toRow(item, settings, slot) {
     const grade = settings.quality === 'HG_MG' ? 'HG_MG' : 'raw';
     const row={...catalogEquipmentToRow(item, grade, settings.enhancement || 0, slot, lookup), enabled:true};
@@ -885,5 +882,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({skillPlan,otherOnly,supportAvailable,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({skillPlan,otherOnly,supportAvailable,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices});
 })(globalThis);

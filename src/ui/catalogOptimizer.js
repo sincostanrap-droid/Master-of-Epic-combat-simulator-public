@@ -109,7 +109,7 @@
   const text=(id,content)=>{find(id).textContent=content;};
   const exclusions=new Map(), pins=new Map();
   const sourceFields=new Map();
-  let choices=null, sampleRows=[], source='current', imported=null, importId=0;
+  let choices=null, source='current', imported=null, importId=0;
   let worker=null, ready=false, pending=null, serial=0, busy=false, initialized=false, timer, runStart, request,
     found=[], current, currentElements, active=0, stopTime=0;
   function metricOptions(goal) {
@@ -148,7 +148,6 @@
     };
   }
   function snapshot() {
-    if (val('Source')==='sample') return example();
     if (val('Source')==='import') {
       if (!imported) throw Error('比較する構成JSON・TSVを選択してください。');
       return {...structuredClone(imported),policy:{},npc:{},settings:settings()};
@@ -157,36 +156,14 @@
     const policy=typeof catalogCandidatePolicy!=='undefined'?catalogCandidatePolicy.snapshot():{};
     return {...cfg,policy,npc:optimizerRuntimeSnapshot().npc,settings:settings()};
   }
-  const exampleSkills=Object.freeze({'弓':100,'戦闘技術':100,'着こなし':91,'筋力':100,'精神力':100,
-    '生命力':100,'持久力':90,'攻撃回避':100,'集中力':50});
-  function example() {
-    const st=DEFAULT_STATE();
-    Object.assign(st.skillSim.skills,exampleSkills);
-    st.skillSim.weaponSkill='弓';
-    st.equipment=normalizeEquipmentRows(structuredClone(sampleRows));
-    const inputs=standardCalculationInputs({raceSelect:'newtar',raceCoeff:0.2,str:100,spirit:100,weaponSkill:100,
-      weaponDamage:0,weaponWeight:0,techMultiplier:1,attackType:'attack',targetAC:80,targetEvasion:120,
-      targetRace:'',atkCap:500,allowCrit:false,critRate:0,critMultiplier:1.5});
-    return {state:st,inputs,policy:{},npc:{},settings:settings()};
-  }
   function switchSource() {
-    const next=val('Source'), sample=next==='sample';
+    const next=val('Source');
     const controls=Array.from(find('Options').querySelectorAll('select[id],input[id]')).filter(el=>el.id!=='coFind');
     const get=el=>el.type==='checkbox'?el.checked:el.value;
     sourceFields.set(source,{controls:controls.map(get),conditions:settings().conditions,pins:[...pins],exclusions:[...exclusions]});
     source=next;
     const originalFields=sourceFields.get(source) || sourceFields.get('current');
-    if (sample && !sourceFields.has(source)) {
-      for (const el of controls) {
-        if (el.tagName==='SELECT') el.selectedIndex=0;
-        else if (el.type==='checkbox') el.checked=el.defaultChecked;
-        else el.value=el.defaultValue;
-      }
-      find('Primary').value='attackDps';find('Secondary').value='hp';find('Third').value='slots';
-      find('Critical').value='crit';find('Slots').value=22;find('PetsMax').value=1;find('Weapon').value='弓';
-      find('Conditions').replaceChildren();pins.clear();exclusions.clear();
-      addCondition('hp','gte',400);addCondition('hit','gte',160);addCondition('delay','lte',-60);
-    } else if (originalFields) {
+    if (originalFields) {
       controls.forEach((el,i)=>{el[el.type==='checkbox'?'checked':'value']=originalFields.controls[i];});
       find('Conditions').replaceChildren();pins.clear();exclusions.clear();
       originalFields.conditions.forEach(c=>addCondition(c.key,c.op,Number.isFinite(c.value)?c.value:''));
@@ -257,8 +234,7 @@
   function refreshActionSkills(s,damageGoal) {
     if (!damageGoal)return;
     const api=MOE_TECHNIQUE_DAMAGE;
-    const profile=source==='sample'?{skills:exampleSkills,action:'attack'}:
-      source==='import'?(imported?{skills:imported.state.skillSim.skills,action:imported.inputs.attackType}:null):
+    const profile=source==='import'?(imported?{skills:imported.state.skillSim.skills,action:imported.inputs.attackType}:null):
       {skills:state?.skillSim?.skills||{},action:byId('attackType')?.value};
     for (const option of find('Action').options) {
       if (!option.dataset.actionLabel)option.dataset.actionLabel=option.textContent;
@@ -288,7 +264,7 @@
     const damageGoal=goals.includes('damage');
     find('ActionBox').hidden=!damageGoal;
     refreshActionSkills(s,damageGoal);
-    const activeAttack=s.action||(source==='import'?imported?.inputs.attackType:source==='sample'?'attack':byId('attackType')?.value);
+    const activeAttack=s.action||(source==='import'?imported?.inputs.attackType:byId('attackType')?.value);
     const heavy=damageGoal && activeAttack==='heavy';
     find('Weapon').disabled=heavy;
     find('TargetDebuffs').hidden=!goals.some(key=>['damage','attackDps','sustainedDps'].includes(key));
@@ -484,13 +460,8 @@
       text('SourceNote','ファイル内の固定・除外と保存時の入力値を使用。現在のカタログ指定やNPC補正は引き継ぎません。');
       return;
     }
-    if (val('Source')==='sample') {
-      text('Profile','弓の設定例　弓 100 ／ 戦闘技術 100 ／ 着こなし 91');
-      text('SourceNote','このタブだけで弓の例を使用中。対象はAC 80・回避120。元の登録内容と固定・除外には影響しません。');
-      return;
-    }
     const st=state.skillSim;
-    text('SourceNote',Object.values(st.skills).some(v=>+v>0)?'':'スキルは未設定です。スキルシミュレータで設定するか、弓の設定例を選べます。');
+    text('SourceNote',Object.values(st.skills).some(v=>+v>0)?'':'スキルは未設定です。スキルシミュレータで設定してください。');
     const fixed=state.equipment.filter(r=>r.optimizerFixed).length+state.composite.filter(r=>r.fixed && r.enabled).length;
     const policy=typeof catalogCandidatePolicy!=='undefined'?catalogCandidatePolicy.snapshot():{};
     const excluded=state.equipment.filter(r=>r.optimizerExcluded).length+state.composite.filter(r=>r.excluded || r.fixed && !r.enabled).length;
@@ -684,7 +655,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-cast-ui1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-source-ui1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -753,11 +724,6 @@
     if (data.type==='choices') {choices=data.choices;findCandidates();return;}
     if (data.type==='ready') {
       ready=true;
-      sampleRows=data.example;
-      if (val('Source')==='sample') {
-        if (pending) {request=example();pending.request=request;}
-        if (!found.length) resting();
-      }
       text('Inventory', '装備・弾 '+data.equipment.toLocaleString()+'件　食べ物 '+data.foods+'件　技・魔法等 '+data.techniques.toLocaleString()+'件　ペット '+data.pets+'種'+(data.indexed?'':'　初回に索引を生成'));
       if (val('Find') && !choices) findCandidates();
       send();return;
@@ -929,7 +895,6 @@
     find('CastQuery').oninput=queueCastSearch;
     find('Form').onsubmit=run;
     find('Source').onchange=switchSource;
-    find('TryExample').onclick=()=>{find('Source').value='sample';switchSource();find('Primary').focus();};
     find('File').onchange=()=>{const file=find('File').files[0];if (file) importBuild(file);};
     find('Read').onclick=()=>importBuild();
     find('Find').oninput=()=>findCandidates();

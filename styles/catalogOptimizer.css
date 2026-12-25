@@ -142,7 +142,6 @@
 
 #catalogOptimizer .coStep {display:inline-grid;place-items:center;width:22px;height:22px;margin-right:5px;background:#e5effc;border-radius:20px;font-variant-numeric:tabular-nums}
 #catalogOptimizer .coIntro {margin:7px 0 11px}
-#catalogOptimizer .coIntro button {padding:4px 8px}
 #catalogOptimizer .coContext label {margin-top:8px}
 #catalogOptimizer .coOptionGroup {border:1px solid var(--co-line);border-radius:8px;padding:7px 10px;background:#fafcff}
 #catalogOptimizer .coOptionGroup > summary {padding:3px 0}
