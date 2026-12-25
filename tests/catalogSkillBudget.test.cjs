@@ -76,6 +76,34 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  const c=ctx.MOECatalogCandidates, castSt=structuredClone(base);
  castSt.skillSim.skills['暗黒命令']=1;
  castSt.skillSim.skills['生命力']=60;
+ const onlyOtherIds=[7400,9118,9119,11370,12600,13606,13832];
+ for(const id of onlyOtherIds){
+   const r=rules.find(r=>r.wikiRow?.internalId===id);
+   assert.ok(r,'missing definition '+id);
+   assert.equal(c.otherOnly(r),true,r.name);
+ }
+ assert.equal(c.otherOnly(rules.find(r=>r.id==='infinity-force')),false);
+ assert.equal(c.otherOnly(rules.find(r=>r.id==='berserk')),false);
+ const knight=rules.find(r=>r.wikiRow?.internalId===9119);
+ const infinity=rules.find(r=>r.id==='infinity-force');
+ const actor=structuredClone(base);
+ actor.skillSim.skills['強化魔法']=90;
+ actor.skillSim.skills['魔法熟練']=90;
+ actor.composite=[{name:knight.name,enabled:true,attackPct:10},{name:infinity.name,catalogRuleId:infinity.id,enabled:true,attackPct:20}];
+ for(const skillBudget of [false,true])for(const tech of ['own','mixed','all']){
+   const opts={tech,skillBudget,casterSkill:100,casterMagic:100,ownMagic:100,food:'none',pets:'none',maxPets:3,world:0,completeOnly:false};
+   const p=await c.externalPool(actor,opts,()=>{});
+   const k=p.units.find(u=>u.name===knight.name), i=p.units.find(u=>u.name===infinity.name);
+   assert.ok(i,'Infinity Force missing in '+tech);
+   if(tech==='own'){
+     assert.ok(!k,'Knight slipped into own mode');
+     assert.equal(i.castRole,'self');
+     for(const u of p.units)assert.ok(!u.onlyOther,u.name);
+   }else{
+     assert.equal(k.castRole,'external');
+     assert.equal(c.skillPlan(actor,opts,[],[k]).total,180);
+   }
+ }
  const grants=['release-of-force','unlimited-force'];
  const knownSetup=(id,strictGear=false)=>{
    const rule=rules.find(r=>r.wikiRow?.internalId===id);

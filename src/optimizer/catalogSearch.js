@@ -281,14 +281,14 @@
       e.stackKey=equipmentBuffStackKey(resolved);
       if (e.stackKey && equipmentBuffHasEffect(resolved)) stack.set(e.stackKey,e);
     }
-    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,skillPlan,castGear:s.castGear?{setupGear:s.castGear.setupGear,setupSetSlots:s.castGear.setupSetSlots,setupAssumed:s.castGear.setupAssumed,keepSetupGear:s.castGear.keepSetupGear}:null,ok:result.penalty===0,
+    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,skillPlan,targetOtherOnly:C.otherOnly(s.castPlanRule),castGear:s.castGear?{setupGear:s.castGear.setupGear,setupSetSlots:s.castGear.setupSetSlots,setupAssumed:s.castGear.setupAssumed,keepSetupGear:s.castGear.keepSetupGear}:null,ok:result.penalty===0,
       gear:gear.filter(Boolean).map(e=>{
         const row=C.materialize(e,s);
         const latest=stack.get(e.stackKey);
         return {key:e.key,slot:C.slots[e.slot],id:e.id,index:e.index,fixed:e.fixed,row,
           info:e.info || (e.info=equipmentInfo(row)),duplicate:latest && latest!==e?C.slots[latest.slot]:''};
       }),
-      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,setupGear:u.setupGear,setupSetSlots:u.setupSetSlots,setupAssumed:u.setupAssumed,keepSetupGear:!!u.requires,
+      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,setupGear:u.setupGear,setupSetSlots:u.setupSetSlots,setupAssumed:u.setupAssumed,castRole:u.castRole,onlyOther:u.onlyOther,keepSetupGear:!!u.requires,
         info:u.info || (u.info=u.rows.map(row=>[compositeEffectText(row),
           ...(row.catalogNumeric?.pending||[]).map(p=>'未計算　'+p.name)].filter(Boolean).join(' ／ '))),indexes:u.indexes,timed:u.timed,incomplete:u.incomplete}))};
   }
@@ -386,7 +386,7 @@
       const evaluate=numeric.bindCast(rule);
       if(!evaluate)throw Error('指定技の計算式を読み込めません。');
       s.castPlanRule=rule;
-      const castGear=C.describeActivation({catalogRuleId:rule.id},s);
+      const castGear=C.describeActivation({catalogRuleId:rule.id},{...s,forCastMeasure:true});
       if(castGear.setupGear)s.castGear={...castGear,keepSetupGear:!!castGear.requires};
       s.castId=rule.wikiRow.internalId;
       s.castSkill=rule.skillLabel;
