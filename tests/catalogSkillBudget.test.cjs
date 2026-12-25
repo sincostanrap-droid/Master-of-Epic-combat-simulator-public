@@ -65,5 +65,36 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
   assert.equal(choice.skillPlan.excess,10);
   assert.equal(choice.ok,!skillBudget);
  }
+
+ const c=ctx.MOECatalogCandidates, castSt=structuredClone(base);
+ castSt.skillSim.skills['暗黒命令']=1;
+ castSt.skillSim.skills['生命力']=60;
+ const grants=['release-of-force','unlimited-force'];
+ const names=[['チェインアーム ブレスレット'],['ドラゴニック ウィッグ','ドラゴニック ウイング']];
+ for (const strictGear of [false,true]) {
+  const settings={tech:'own',casterSkill:100,casterMagic:100,ownMagic:100,food:'none',pets:'none',
+   maxPets:3,world:0,completeOnly:true,singleStrike:true,strictGear};
+  const pool=await c.externalPool(castSt,settings,()=>{});
+  grants.forEach((id,i)=>{
+   const unit=pool.units.find(u=>u.rows[0].catalogRuleId===id);
+   assert.ok(unit,'Missing cast candidate: '+id);
+   assert.deepEqual(Array.from(unit.setupGear,e=>e.name).sort(),names[i].slice().sort());
+   assert.equal(!!unit.requires,strictGear);
+   const setup=c.skillPlan(castSt,settings,[],[unit]);
+   assert.deepEqual(Array.from(setup.unknown),[]);
+   if(i===0)assert.equal(unit.bonuses[0].effects.delay,-25);
+   else assert.ok(Math.abs(unit.bonuses[0].effects.dmgPct-20)<.001);
+  });
+ }
+ // Presentation from the real worker: the cast can be in the winning set
+ // even though none of its setup gear occupies a final slot.
+ const settings={equipment:'saved',tech:'current',food:'none',pets:'none',objectives:['attack'],
+  conditions:[],budget:2,skillBudget:true,strictGear:false,completeOnly:false};
+ const forced={enabled:true,fixed:true,name:'fixture',catalogRuleId:'unlimited-force',flatAttack:30};
+ await ctx.onmessage({data:{type:'run',id:3,request:{state:{...castSt,composite:[forced]},inputs:stats,settings}}});
+ const swap=msgs.at(-1);assert.equal(swap.type,'result',swap.message);
+ assert.equal(swap.results[0].gear.length,0);
+ assert.equal(swap.results[0].buffs[0].keepSetupGear,false);
+ assert.deepEqual(Array.from(swap.results[0].buffs[0].setupGear,e=>e.name).sort(),names[1].slice().sort());
  console.log('skill budget: real fog technique, mastery, shared thresholds, base cast value, external effects and worker ranking');
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -288,7 +288,7 @@
         return {key:e.key,slot:C.slots[e.slot],id:e.id,index:e.index,fixed:e.fixed,row,
           info:e.info || (e.info=equipmentInfo(row)),duplicate:latest && latest!==e?C.slots[latest.slot]:''};
       }),
-      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,
+      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,setupGear:u.setupGear,keepSetupGear:!!u.requires,
         info:u.info || (u.info=u.rows.map(row=>[compositeEffectText(row),
           ...(row.catalogNumeric?.pending||[]).map(p=>'未計算　'+p.name)].filter(Boolean).join(' ／ '))),indexes:u.indexes,timed:u.timed,incomplete:u.incomplete}))};
   }
