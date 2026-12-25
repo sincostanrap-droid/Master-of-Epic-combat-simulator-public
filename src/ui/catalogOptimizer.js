@@ -288,33 +288,23 @@
     find('CastQuery').disabled=find('CastBox').hidden;
     const own=['own','mixed'].includes(s.tech), external=['all','mixed'].includes(s.tech);
     find('CasterProfiles').hidden=!own&&!external;
-    find('SkillLabel').hidden=find('MagicLabel').hidden=!external;
-    find('OwnMagicLabel').hidden=!own;
-    find('Skill').disabled=find('Magic').disabled=!external;
-    find('OwnMagic').disabled=!own;
+    find('CastOwnInactive').hidden=own;
+    find('CastOwnFields').hidden=!own;
+    find('CastExternalCard').hidden=!external;
+    text('CastOwnHint','持ち替え後の値を指定するには、「技・魔法の使い方」で自力発動を含むモードを選んでください。');
     let strengths=0;
-    for(const role of ['own','external']){
-      const enabled=role==='own'?own:external;
-      const group=find(role==='own'?'CastElementsOwn':'CastElementsExternal');
-      group.hidden=!enabled;
-      for(const field of group.querySelectorAll('input')){
-        field.disabled=!enabled;
-        if(enabled&&field.value!=='')strengths++;
-      }
+    for(const [role,enabled] of [['Own',own],['External',external]]){
+      const section=find(role==='Own'?'CastOwnFields':'CastExternalCard');
+      for(const field of section.querySelectorAll('input,select,button')) field.disabled=!enabled;
+      const count=[...find('CastElements'+role).querySelectorAll('input')].filter(field=>enabled&&field.value!=='').length;
+      strengths+=count;
+      text('CastElementsSummary'+role,'発動時の属性強化（'+(count?count+'項目を設定':'任意')+'）');
     }
     text('ConditionsSummary',s.conditions.length?'必須条件・Buff枠・ペット数（条件 '+s.conditions.length+'件）':'必須条件・Buff枠・ペット数（任意）');
-    text('CastElementsSummary',strengths?'付与者の属性強化（'+strengths+'項目を設定）':'付与者の属性強化（任意）');
     const changed=strengths||Object.keys(s.skillProfiles).length||
       external&&(s.casterSkill!==100||s.casterMagic!==100)||own&&s.ownMagic!==100;
-    text('CasterSummary',changed?'付与時のスキル・魔力・属性（設定あり）':'付与時のスキル・魔力・属性（任意）');
-    for (const row of find('SkillProfiles').children){
-      row.querySelector('select').disabled=!own&&!external;
-      for(const [role,enabled] of [['own',own],['external',external]]){
-        const input=row.querySelector('[data-profile-role="'+role+'"]');
-        input.disabled=!enabled;input.closest('label').hidden=!enabled;
-        if (role==='external') input.placeholder=String(s.casterSkill);
-      }
-    }
+    text('CasterSummary',changed?'Buffをかけるときの能力（設定あり）':'Buffをかけるときの能力（任意）');
+    for(const input of find('SkillProfilesExternal').querySelectorAll('input')) input.placeholder=String(s.casterSkill);
     find('BoostStage').disabled=find('ManaStage').disabled=!['own','all','mixed'].includes(s.tech);
     find('Level').disabled=s.pets!=='all';
     const parts=[];
@@ -393,37 +383,34 @@
   }
   function skillProfiles() {
     const result=Object.create(null), mode=val('Tech');
-    for (const row of find('SkillProfiles').children){
-      const skill=row.querySelector('select').value;
-      if (!skill) continue;
-      const profile={};
-      for(const input of row.querySelectorAll('[data-profile-role]'))
-        if((mode==='mixed'||mode===(input.dataset.profileRole==='own'?'own':'all')) && input.value!=='' && input.validity.valid)
-          profile[input.dataset.profileRole]=input.valueAsNumber;
-      if(Object.keys(profile).length) result[skill]=profile;
+    for(const [role,suffix] of [['own','Own'],['external','External']]){
+      if(!(mode==='mixed'||mode===(role==='own'?'own':'all')))continue;
+      for(const row of find('SkillProfiles'+suffix).children){
+        const skill=row.querySelector('select').value, input=row.querySelector('input');
+        if(skill&&input.value!==''&&input.validity.valid) (result[skill]??={})[role]=input.valueAsNumber;
+      }
     }
     return result;
   }
-  function addSkillProfile() {
-    const host=find('SkillProfiles'), row=document.createElement('div'), name=document.createElement('label');
+  function addSkillProfile(suffix) {
+    const host=find('SkillProfiles'+suffix), row=document.createElement('div'), name=document.createElement('label');
     const select=document.createElement('select');row.className='coPair';name.textContent='スキル';
     const names=new Set(REVIEWED_BUFF_CATALOG_PHASE1.filter(rule=>rule.category!=='食べ物Buff' && !rule.wikiRow?.isAttack && rule.wikiTimeStatus?.kind!=='instant')
       .map(rule=>rule.skillLabel||rule.wikiRow?.requirements?.[0]?.skill).filter(Boolean));
     select.innerHTML=opt('','スキルを選ぶ')+[...names].sort((a,b)=>a.localeCompare(b,'ja')).map(skill=>opt(skill,skill)).join('');
-    select.required=true;
     const updateChoices=()=>{
       const all=[...host.querySelectorAll('select')];
-      for (const el of all) for (const option of el.options)
+      for(const el of all) for(const option of el.options)
         option.disabled=!!option.value && all.some(other=>other!==el && other.value===option.value);
     };
     select.onchange=updateChoices;
     name.append(select);row.append(name);
-    for (const [role,label] of [['own','自己：持ち替え後のスキル'],['external','外部・理論値：付与時のスキル']]){
-      const wrap=document.createElement('label'), input=document.createElement('input');
-      wrap.textContent=label;input.type='number';input.min='0';input.max='214748.3647';input.step='any';
-      input.dataset.profileRole=role;input.placeholder=role==='own'?'現在のスキル':'既定値';wrap.append(input);row.append(wrap);
-    }
-    const remove=document.createElement('button');remove.type='button';remove.textContent='このスキル設定を削除';
+    const wrap=document.createElement('label'), input=document.createElement('input');
+    wrap.textContent=suffix==='Own'?'持ち替え後のスキル':'付与者のスキル';
+    input.type='number';input.min='0';input.max='214748.3647';input.step='any';input.inputMode='decimal';
+    input.placeholder=suffix==='Own'?'現在のスキル':val('Skill');
+    wrap.append(input);row.append(wrap);
+    const remove=document.createElement('button');remove.type='button';remove.textContent='設定を削除';
     remove.onclick=()=>{row.remove();updateChoices();markStale();refreshControls();};
     row.append(remove);host.append(row);updateChoices();refreshControls();select.focus();
   }
@@ -921,7 +908,11 @@
     find('Form').addEventListener('input',event=>{if (event.target!==find('Find')) {markStale();refreshControls();}});
     find('Form').addEventListener('change',refreshControls);
     find('Add').onclick=()=>addCondition();
-    find('AddSkillProfile').onclick=addSkillProfile;
+    for(const role of ['Own','External']) find('AddSkillProfile'+role).onclick=()=>addSkillProfile(role);
+    find('CastEnableOwn').onclick=()=>{
+      find('Tech').value='mixed';
+      markStale();refreshControls();find('OwnMagic').focus();
+    };
     find('Stop').onclick=()=>{
       clearWorker();
       text('Inventory','次の検索時にカタログを再読み込みします。');

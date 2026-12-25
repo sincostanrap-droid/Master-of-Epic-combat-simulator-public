@@ -66,7 +66,7 @@ MoE固有の主な仮定:
   <!-- __MOE_SKILL_UI_FINAL_COMPOUND_SHIP_CLEANUP_V6__: skill knowledge panel hidden; compound ship button lives in toolbar -->
 <link rel="stylesheet" href="./styles/catalogWorkspace.css?v=20261007-weapon-destination">
 <link rel="stylesheet" href="./styles/settingsCompact.css?v=20261009-rotation-target">
-<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261225-abyss-hide1">
+<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261225-buff-caster-ui1">
 </head>
 <body>
 <h1>Master of Epic 戦闘シミュレーター</h1>
@@ -1797,25 +1797,39 @@ MoE固有の主な仮定:
             </div>
             <label class="coCheck"><input id="coSkillBudget" type="checkbox">スキル上限内で探す（現在の素スキルは維持）</label>
             <details class="coProfiles coOptionGroup" id="coCasterProfiles">
-              <summary id="coCasterSummary">付与時のスキル・魔力・属性（任意）</summary>
-              <p class="coNote">新しく探すBuffに使う条件です。登録済みのBuffは保存時の効果量を使います。「指定Buffの効果量最大」の比較対象は候補構成で計算します。</p>
-              <div class="coPair">
-                <label id="coSkillLabel">支援・理論値のスキル<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
-                <label id="coOwnMagicLabel">自分でかけるときの魔力<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
-                <label id="coMagicLabel">支援・理論値の魔力<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
-              </div>
-              <details>
-                <summary>スキルごとに違う値を使う</summary>
-                <p class="coNote">例：戦闘技術110、自然調和120。指定した値を同じスキルのBuffにまとめて適用します。空欄は自己なら現在のスキル、外部・理論値なら上の既定値です。自力で使えるかは現在のスキルで判定します。</p>
-                <div id="coSkillProfiles"></div>
-                <button type="button" id="coAddSkillProfile">スキルを追加</button>
-              </details>
-              <details>
-                <summary id="coCastElementsSummary">付与者の属性強化（任意）</summary>
-                <p class="coNote">付与するときの合計値を属性ごとに入力します。地属性+25%なら地に25。入力した属性は装備の値に足さず、合計値として使います。</p>
-                <fieldset id="coCastElementsOwn"><legend>自分で付与</legend><p class="coNote">空欄は候補装備の装備Buffを使用。</p></fieldset>
-                <fieldset id="coCastElementsExternal"><legend>支援・理論値</legend><p class="coNote">空欄は0%。自分の最終装備には加算しません。</p></fieldset>
-              </details>
+              <summary id="coCasterSummary">Buffをかけるときの能力（任意）</summary>
+              <p class="coNote">新しく探すBuffの効果を計算します。登録済みのBuffは保存時の効果量を使用。「指定Buffの効果量最大」で選んだ技そのものは候補構成で計算します。</p>
+              <section class="coCasterCard" id="coCastOwnCard" aria-labelledby="coCastOwnTitle">
+                <h4 id="coCastOwnTitle">自分でかけるBuff</h4>
+                <div id="coCastOwnInactive">
+                  <p class="coNote" id="coCastOwnHint"></p>
+                  <button type="button" id="coCastEnableOwn">自力発動＋外部支援に切り替える</button>
+                </div>
+                <div id="coCastOwnFields">
+                  <p class="coNote">持ち替え後の合計を入力。指定しないスキルは現在の値が基準です。850枠に装備の補正分は加えません。</p>
+                  <label>発動時の魔力<input id="coOwnMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+                  <div class="coCastSkillList" id="coSkillProfilesOwn"></div>
+                  <button type="button" id="coAddSkillProfileOwn">持ち替えるスキルを追加</button>
+                  <details>
+                    <summary id="coCastElementsSummaryOwn">発動時の属性強化（任意）</summary>
+                    <fieldset id="coCastElementsOwn" aria-label="自分でかけるBuffの属性強化"><p class="coNote">地属性+25%なら地に25。空欄は候補装備の効果を使います。</p></fieldset>
+                  </details>
+                </div>
+              </section>
+              <section class="coCasterCard" id="coCastExternalCard" aria-labelledby="coCastExternalTitle">
+                <h4 id="coCastExternalTitle">他人から受けるBuff・理論値</h4>
+                <p class="coNote">かける人の発動時の合計を入力。分からなければ既定値のままで試せます。</p>
+                <div class="coPair">
+                  <label>既定のスキル<input id="coSkill" type="number" min="0" max="214748.3647" step="any" value="100" required></label>
+                  <label>発動時の魔力<input id="coMagic" type="number" min="0" max="1000" step="any" value="100" required></label>
+                </div>
+                <div class="coCastSkillList" id="coSkillProfilesExternal"></div>
+                <button type="button" id="coAddSkillProfileExternal">値が異なるスキルを追加</button>
+                <details>
+                  <summary id="coCastElementsSummaryExternal">発動時の属性強化（任意）</summary>
+                  <fieldset id="coCastElementsExternal" aria-label="他人から受けるBuffの属性強化"><p class="coNote">地属性+25%なら地に25。空欄は0%。自分の装備には加算しません。</p></fieldset>
+                </details>
+              </section>
             </details>
             <details class="coOptionGroup">
               <summary>探索・装備の詳細設定</summary>
@@ -1972,7 +1986,7 @@ MoE固有の主な仮定:
 <script src="./src/calc/petBuffFormulas.js?v=20261102-pet-formulas" defer></script>
 <script src="./src/domain/petBuffCatalog.js?v=20261103-pet-gremlin" defer></script>
 <script src="./src/ui/petBuffCatalog.js?v=20261103-pet-expansion2" defer></script>
-<script src="./src/main.js?v=20261225-dps-motion-gear1" defer></script>
+<script src="./src/main.js?v=20261225-buff-caster-ui1" defer></script>
 <script src="./src/ui/samuraiHeartCombat.js?v=20261010-combat-attempt" defer></script>
 <script src="./src/ui/timedBuffCombat.js?v=20261011-defense-buffs" defer></script>
 <script src="./src/calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine" defer></script>
@@ -2044,6 +2058,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261225-dps-motion-gear2" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261225-buff-caster-ui1" defer></script>
 </body>
 </html>
