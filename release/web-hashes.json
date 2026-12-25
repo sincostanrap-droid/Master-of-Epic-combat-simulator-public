@@ -1,6 +1,6 @@
 {
   ".nojekyll": "fc38a7d8f060fa6f5f648b19b8c279809c4901b4a4c77fd4f22984c60cf38826",
-  "index.html": "70a5503f038a37616ca089304ce1dfe2d256b93fa8c17369063d9e38ebd59d34",
+  "index.html": "53a1806a6466b1678a4f3f8706d819f5fd3d27de2919f5c07465bacb3f7086a1",
   "src/calc/additionalTechniqueDamage.js": "dc1e67a2b8544817a08d93670b54e9c374627435fd48675e5167314d2c1b8167",
   "src/calc/attackFollowups.js": "ca2033789c68c279a29bd82c74c37dd1d5e8c85e3c7c06a38edce776eb4f08e8",
   "src/calc/buffNumericRegistration.js": "31b49e97cab27944bc85ac464948e79f8c10b82910bb2465d8ea65b9c8175161",
@@ -205,7 +205,7 @@
   "src/domain/petParty.js": "e5eb59d445f1f959547d1e5813c6903247b3877898018f51f18e8a57589e302a",
   "src/domain/targetPresets.js": "199c1d67d87ca76666c9bb2328ec7a5af78bc040eff8ae0512a8da7f10c99c9f",
   "src/domain/wikiPlayerCatalog.js": "46555d34680289a033657e26b3e1b1041d4051a89be672efccd48c1a5ec09f61",
-  "src/main.js": "f0b8867aa9f0b8f1592798ad517c342db4668f47611e5d8256c6addf96d47440",
+  "src/main.js": "37ba915db7073686d2b381c40db80675bdacff855411c21ea12faeee22b130f3",
   "src/optimizer-v2/branchAndBound.js": "263e70c5b56f83f421890555ca13013e51fced86b90359d1dd9eee4e3d1fe366",
   "src/optimizer-v2/candidates.js": "10b3129d619d7c5467c27a3be2762e2ca6536b15d25659a9fbf13a309248e545",
   "src/optimizer-v2/effectiveCandidates.js": "87c71a89d12c110f7ee9b4196f8c1cfbf4072d8f87b970ea259c28370d6c4c2b",
