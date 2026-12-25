@@ -10,6 +10,9 @@
       config.inputs.targetDamageTakenOnce=s.targetTakenOnce===true;
     }
     if(s.action&&(s.objectives.includes('damage')||s.conditions?.some(c=>c.key==='damage')))config.inputs.attackType=s.action;
+    if(s.skillBudget && result.skillPlan){
+      for(const e of result.skillPlan.entries)st.skillSim.skills[e.skill]=e.value;
+    }
     st.equipment=st.equipment.map(r=>({...r,enabled:false}));
     st.composite=st.composite.map(r=>({...r,enabled:false}));
     for (const entry of result.gear) {
@@ -134,7 +137,7 @@
       targetCrit:targetAmount('TargetCrit'),targetTaken:targetAmount('TargetTaken'),targetTakenOnce:val('TargetTaken').startsWith('once:'),
       gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
       maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),castLabel:castLabel,ownMagic:num('OwnMagic'),
-      completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
+      skillBudget:checked('SkillBudget'),completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterSkill:num('Skill'),casterMagic:num('Magic'),petLevel:num('Level'),
       boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
       pins:Array.from(pins,([key,name])=>({key,name})),
@@ -260,14 +263,14 @@
     for (const option of find('Action').options) {
       if (!option.dataset.actionLabel)option.dataset.actionLabel=option.textContent;
       const unavailable=profile && api.skillEligibility(option.value||profile.action,profile.skills).missing.length>0;
-      const label=option.dataset.actionLabel+(unavailable?' 【スキル不足】':'');
+      const label=option.dataset.actionLabel+(unavailable?(s.skillBudget?' 【配分で補う】':' 【スキル不足】'):'');
       if(option.textContent!==label)option.textContent=label;
     }
     const panel=find('ActionSkills');
     const selected=profile&&api.skillEligibility(s.action||profile.action,profile.skills);
-    panel.classList.toggle('coError',!!selected?.missing.length);
+    panel.classList.toggle('coError',!s.skillBudget && !!selected?.missing.length);
     panel.textContent=!profile?'比較元の構成を読み込むと、必要スキルを確認できます。':
-      selected.requirements.length?(selected.missing.length?'必要スキル未達：':'スキル条件：')+selected.detail:
+      selected.requirements.length?(selected.missing.length?(s.skillBudget?'検索で補う最低条件：':'必要スキル未達：'):'スキル条件：')+selected.detail:
       '必要スキルの指定なし。';
   }
   function refreshControls() {
@@ -577,6 +580,18 @@
     if (removed.length) notes.push('外す装備　'+removed.join('、'));
     if (removedBuffs.length) notes.push('外すBuff　'+removedBuffs.join('、'));
     if (stats.refreshes) notes.push('更新 '+stats.refreshes.reduce((n,e)=>n+e.count,0)+'回 ／ 攻撃停止 '+fmt(stats.downtime,1)+'秒');
+    const plan=result.skillPlan;
+    const planText=plan?plan.entries.map(e=>e.skill+' '+fmt(e.value,1)+(e.value>e.current?'（現在 '+fmt(e.current,1)+'）':'')+
+      (e.sources.length?'：'+e.sources.join('、'):'')).map(t=>'<li>'+esc(t)+'</li>').join(''):'';
+    const planHtml=plan?`<section class="coPanel coNotes"><details ${s.skillBudget||plan.excess||plan.conflicts.length?'open':''}>
+      <summary>必要スキル構成：${fmt(plan.total,1)} / ${fmt(plan.cap,1)}${plan.excess?'（'+fmt(plan.excess,1)+' 超過）':'（残り '+fmt(plan.cap-plan.total,1)+'）'}</summary>
+      <p>現在の素スキルを残した配分案です。${s.skillBudget?'上限を守る候補を優先します。':'理論値から逆算しています。上限内の候補を探すには検索条件で「スキル上限内で探す」を選んでください。'}</p>
+      ${plan.conflicts.length?'<p>'+esc('両立不可：'+plan.conflicts.map(e=>e.skill+' '+e.min+'以上 / '+e.max+'以下').join('、'))+'</p>':''}
+      ${planText?'<ul>'+planText+'</ul>':''}
+      ${plan.external.length?'<p>外部支援・食べ物・ペット（本人のスキル枠外）：'+esc(plan.external.join('、'))+'</p>':''}
+      ${plan.unknown.length?'<p>必要条件未確認：'+esc(plan.unknown.join('、'))+'</p>':''}
+      <p>技を使用する順番・持ち替え・発動成功率までは保証しません。</p>
+      </details></section>`:'';
     const resultHtml=`<section class="coPanel coRanking">
       <div class="coRow"><h3>${esc(label(primary))}${direction(primary)<0?'が低い順':'が高い順'}</h3><span class="coBadge ${ok?'':'coNear'}">${ok?'条件達成':'条件未達'}</span></div>
       <div class="coChoices">${selections}</div>
@@ -588,6 +603,7 @@
       ${ok?'<button id="coDownload" type="button">構成JSONを保存</button>':''}</div>
       </section>
       ${notes.length?'<div class="coPanel coNotes">'+notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':''}
+      ${planHtml}
       <div class="coLists">
         <section class="coPanel"><h3>装備 <span>${result.gear.length}部位</span></h3><ul>${equipment.join('') || '<li>装備なし</li>'}</ul></section>
         <section class="coPanel"><h3>外部Buff <span>${buffs.length}組</span></h3><ul>${buffs.join('') || '<li>外部Buffなし</li>'}</ul></section>
@@ -624,7 +640,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-capcheck1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-skillbudget1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -767,7 +783,7 @@
       if(s.objectives.includes('damage') || s.conditions.some(c=>c.key==='damage')){
         const attack=s.action||nextRequest.inputs.attackType;
         const detail=MOE_TECHNIQUE_DAMAGE.skillEligibility(attack,nextRequest.state.skillSim.skills);
-        if(detail.error)throw Error(detail.error);
+        if(detail.error&&!s.skillBudget)throw Error(detail.error);
       }
       request=nextRequest;
       found=[];active=0;current=null;currentElements=null;

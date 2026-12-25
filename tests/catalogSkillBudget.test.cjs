@@ -1,0 +1,69 @@
+const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),assert=require('node:assert/strict');
+const root=path.resolve(__dirname,'..');
+const msgs=[];
+const ctx=vm.createContext({URL,structuredClone,performance,setTimeout,clearTimeout,console,
+ location:{href:'https://test.invalid/src/optimizer/catalog-optimizer.worker.js'},
+ postMessage:m=>msgs.push(m)});
+ctx.self=ctx;
+const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+ctx.fetch=async url=>{const name=new URL(url).pathname.slice(1);return {ok:fs.existsSync(path.join(root,name)),json:async()=>JSON.parse(read(name))}};
+const load=f=>vm.runInContext(read(f),ctx,{filename:f});
+ctx.importScripts=(...urls)=>urls.forEach(s=>load(new URL(s,ctx.location.href).pathname.slice(1)));
+load('src/optimizer/catalog-optimizer.worker.js');
+const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g)].map(m=>m[1]);
+(async()=>{
+ await ctx.onmessage({data:{type:'init',id:1,scripts}});
+ assert.equal(msgs.at(-1).type,'ready',msgs.at(-1).message);
+
+ const planFor=ctx.MOECatalogCandidates.skillPlan;
+ const base=vm.runInContext('DEFAULT_STATE()',ctx);
+ base.equipment=[];base.composite=[];
+ const wiki=ctx.MOE_WIKI_PLAYER_CATALOG.rows;
+ const fog=wiki.find(x=>x.internalId===13084);
+ assert.ok(fog);
+ const fogUnit={kind:'tech',rows:[{name:fog.name,catalogRuleId:fog.id,clientBuffDefinitionId:fog.internalId}]};
+ const fogPlan=planFor(base,{tech:'all'},[],[fogUnit]);
+ const values=Object.fromEntries(fogPlan.entries.map(r=>[r.skill,r.value]));
+ for(const name of ['刀剣','物まね','自然調和'])assert.equal(values[name],90);
+ for(const name of ['罠','薬調合','落下耐性','投げ'])assert.equal(values[name],90);
+ assert.equal(fogPlan.total,630);
+ assert.equal(fogPlan.cap,850);
+ assert.equal(fogPlan.unknown.length,0);
+ const equipment=[{name:'test',skillRequirements:[{skill:'刀剣',min:85},{skill:'筋力',min:100.0}]}];
+ const food={kind:'food',rows:[{name:'test food',catalogInputs:{skill:100}}]};
+ const pets={kind:'pets',rows:[{name:'test pet',catalogInputs:{skill:100}}]};
+ const rules=vm.runInContext('REVIEWED_BUFF_CATALOG_PHASE1',ctx);
+ const fighting=rules.find(r=>r.id==='berserk'), enhancer=rules.find(r=>r.id==='vigor');
+ assert.ok(fighting && enhancer);
+ const group={kind:'tech',rows:[{name:fighting.name,catalogRuleId:fighting.id,catalogNumeric:{
+    activationSkill:{name:'戦闘技術',base:95.1,bonus:20,value:115.1}
+ }},{name:enhancer.name,catalogRuleId:enhancer.id,catalogInputs:{skill:100}}]};
+ const planned=planFor(base,{tech:'all'},equipment,[fogUnit,group,food,pets]);
+ assert.equal(planned.entries.find(r=>r.skill==='戦闘技術').value,95.1);
+ assert.equal(planned.entries.find(r=>r.skill==='刀剣').value,90);
+ assert.equal(planned.entries.some(r=>r.skill==='強化魔法'),false);
+ assert.deepEqual([...planned.external],[enhancer.name,'test food','test pet']);
+ assert.equal(planned.total,825.1);
+ const conflicted=planFor(base,{tech:'all'},[{name:'min',skillRequirements:[{skill:'刀剣',min:70}]},
+   {name:'max',skillRequirements:[{skill:'刀剣',max:60}]}],[]);
+ assert.equal(conflicted.conflicts[0].max,60);
+ // Actual worker: without the budget a high-output path remains visible;
+ // with the budget the same path cannot be returned as feasible.
+ const stats={raceSelect:'newtar',str:100,spirit:100,speed:100,weaponDamage:10,weaponSkill:100,techMultiplier:1,atkCap:500};
+ const state={...base,skillSim:{...base.skillSim,cap:20,skills:{...base.skillSim.skills}}};
+ const row={enabled:true,name:fighting.name,catalogRuleId:fighting.id,flatAttack:20,catalogNumeric:{
+    activationSkill:{name:'戦闘技術',base:95.1,bonus:20,value:115.1}
+ }};
+ for(const skillBudget of [false,true]){
+  await ctx.onmessage({data:{type:'run',id:2,request:{state:{...state,composite:[row]},inputs:stats,
+   settings:{equipment:'saved',tech:'current',food:'none',pets:'none',objectives:['attack'],conditions:[],budget:2,skillBudget}}}});
+  const m=msgs.at(-1);
+  assert.equal(m.type,'result',m.message);
+  const choice=m.results[0]||m.closest;
+  assert.equal(m.results.length,skillBudget?0:1);
+  assert.equal(choice.buffs.length,1);
+  assert.equal(choice.skillPlan.excess,10);
+  assert.equal(choice.ok,!skillBudget);
+ }
+ console.log('skill budget: real fog technique, mastery, shared thresholds, base cast value, external effects and worker ranking');
+})().catch(e=>{console.error(e);process.exitCode=1});

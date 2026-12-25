@@ -1813,6 +1813,7 @@ MoE固有の主な仮定:
               <p class="coNote">属性強化は新規の対象武器に指定した属性を適用します。登録済み装備は変更しません。</p>
               <p class="coNote">新規の技は選択段階に到達した状態を仮定します。チャージ中の時間や消費は含みません。登録分は元の段階を維持します。</p>
               <label class="coCheck"><input id="coParallel" type="checkbox" checked>大規模な探索は端末に応じて最大2並列で実行</label>
+              <label class="coCheck"><input id="coSkillBudget" type="checkbox">スキル上限内で探す（現在の素スキルは維持）</label>
               <label class="coCheck"><input id="coComplete" type="checkbox" checked>戦闘能力の計算が不完全な外部Buffを除外</label>
               <p class="coNote">登録済みBuffは登録時の値を使用。秒数の下限が0なら時間不明も含めます。DPSでも、未計算部分が資源消費・回復や音楽補正などに限られる支援は含めます。詳細は各効果を確認してください。</p>
               <p class="coNote">豪脚や牙の専用補正は対応する固定威力技で評価します。グラタンは魔法ディレイ−15、移動速度−20で計算します。ブレイド追撃は未計算です。ヴァンパイア フォームはDPS検索では除外します。</p>
@@ -1896,10 +1897,10 @@ MoE固有の主な仮定:
 <script src="./src/data/generated/catalogUpdate20261211.generated.js?v=20261211" defer></script>
 <script src="./src/data/generated/catalogUpdate20261216.generated.js?v=20261216" defer></script>
 <script src="./src/data/generated/catalogUpdate20261222.generated.js?v=20261222" defer></script>
-<script src="./src/calc/equipmentBuffNumerics.js?v=20261225-capcheck1-20261222-buff3" defer></script>
+<script src="./src/calc/equipmentBuffNumerics.js?v=20261225-skillbudget1-20261222-buff3" defer></script>
 <script src="./src/calc/techniqueDamage.js?v=20261221-beam8" defer></script>
 <script src="./src/ui/attackTechniqueControls.js?v=20261018-final-display" defer></script>
-<script src="./src/calc/core.js?v=20261225-capcheck1-20261222-target-heavy1" defer></script>
+<script src="./src/calc/core.js?v=20261225-skillbudget1-20261222-target-heavy1" defer></script>
 <script src="./src/calc/clientNativeBuffSlotReference.js?v=20261010-combat2" defer></script>
 <script src="./src/calc/clientStatCacheReference.js?v=20261011-numerics" defer></script>
 <script src="./src/calc/clientNativeBaseConversionReference.js?v=20261011-numerics" defer></script>
@@ -2017,6 +2018,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20261225-capcheck1" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20261225-skillbudget1" defer></script>
 </body>
 </html>

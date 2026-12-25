@@ -46,8 +46,9 @@
       if(s.castNumeric && !s.castMetric)throw Error('比較するBuffの効果を選んでください。');
     }
     const damageGoal=targets.includes('damage');
+    s.skillPlanAction=damageGoal?inputs.attackType:null;
     s.heavy=damageGoal && inputs.attackType==='heavy';
-    if (damageGoal) {
+    if (damageGoal && !s.skillBudget) {
       const eligibility=MOE_TECHNIQUE_DAMAGE.skillEligibility(inputs.attackType,st.skillSim.skills);
       if (eligibility.error) throw Error(eligibility.error);
     }
@@ -268,7 +269,7 @@
   }
   function present(result,s) {
     if (!result) return null;
-    const {gear,stats,missing,reasons,suppressed,warnings}=result;
+    const {gear,stats,missing,reasons,suppressed,warnings,skillPlan}=result;
     // Reuse proposal identities during search; expose the actual cast snapshots.
     const buffs=result.casts||result.buffs;
     const stack=new Map();
@@ -280,7 +281,7 @@
       e.stackKey=equipmentBuffStackKey(resolved);
       if (e.stackKey && equipmentBuffHasEffect(resolved)) stack.set(e.stackKey,e);
     }
-    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,ok:result.penalty===0,
+    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,skillPlan,ok:result.penalty===0,
       gear:gear.filter(Boolean).map(e=>{
         const row=C.materialize(e,s);
         const latest=stack.get(e.stackKey);
@@ -384,6 +385,7 @@
       if(!numeric.ready(rule))await numeric.prepare(rule);
       const evaluate=numeric.bindCast(rule);
       if(!evaluate)throw Error('指定技の計算式を読み込めません。');
+      s.castPlanRule=rule;
       s.castId=rule.wikiRow.internalId;
       s.castSkill=rule.skillLabel;
       const skill=+st.skillSim.skills[s.castSkill]||0;
@@ -484,14 +486,23 @@
       if (seen.has(key)) return;
       seen.add(key);
       const {active,casts}=compact(gear,buffs,st,s);
+      const skillPlan=s.skillBudget?C.skillPlan(st,s,gear,casts):null;
+      if(skillPlan && !skillPlan.excess && !skillPlan.conflicts.length)
+        active.skillSim={...active.skillSim,skills:{...active.skillSim.skills,
+          ...Object.fromEntries(skillPlan.entries.map(e=>[e.skill,e.value]))}};
       if(s.minDuration>0 && casts.some(u=>u.timed.some(d=>!(d>=s.minDuration))))return;
       const {m,stats,resolved,elements}=official(active,inputs,s,prepare(active.equipment));
       evaluated++;
       const checked=checks(m,stats,resolved,s,active.composite);
+      if(skillPlan?.excess || skillPlan?.conflicts.length){
+        checked.penalty+=10+(skillPlan.excess+100*skillPlan.conflicts.length)/1000;
+        checked.reasons.push(skillPlan.excess?'スキル上限を '+skillPlan.excess+' 超過':'スキルの上限・下限を同時に満たせません');
+      }
       const rank=s.objectives.map(k=>Number.isFinite(value(stats,k))?value(stats,k)*sign(k):-Infinity);
       rank.push(-stats.slots,-buffs.length,-active.equipment.length);
       const result={key,gear:gear.slice(),buffs:buffs.slice(),casts:casts===buffs?null:casts,rank,stats,raw:m.statBeforeLimits,...checked,warnings:m.unsupportedBuffs || []};
       if (best.length<8 || compare(result,best[best.length-1])<0) {
+        result.skillPlan=skillPlan||C.skillPlan(st,s,gear,casts);
         result.elements=elements||C.elementBoostPercents(resolved.composite,m,s);
         best.push(result);
         best.sort(compare);
@@ -526,7 +537,7 @@
       equip(0);
     } else {
       // A self-cast value depends on equipment and has no independent additive bound.
-      if (!['own','mixed'].includes(s.tech) && !s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
+      if (!s.skillBudget && !['own','mixed'].includes(s.tech) && !s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
           (Object.hasOwn(flatObjectives,s.objectives[0]) || s.objectives[0].startsWith('skill:')) &&
           !inputs.timedBuffScenario && !inputs.combatCatalogScenario && !s.dps) {
         boundedComplete=boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,

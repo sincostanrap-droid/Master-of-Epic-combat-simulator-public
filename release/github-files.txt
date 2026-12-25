@@ -248,6 +248,7 @@ tests/attackDpsRestoreControls.test.cjs
 tests/buffStorageCommonFields.test.cjs
 tests/buffTrialStartup.test.cjs
 tests/catalogMovementObjectives.test.cjs
+tests/catalogSkillBudget.test.cjs
 tests/catalogScriptLoading.test.cjs
 tests/combatBuffCatalogBridge.test.cjs
 tests/combatConditionInputs.test.cjs

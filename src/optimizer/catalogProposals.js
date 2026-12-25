@@ -49,12 +49,12 @@
   // Compare only like-for-like pieces within a slot. The full list is
   // retained for direct swaps and the first pass. Non-monotone dimensions
   // (equality, conflicting directions) have to match, never just improve.
-  function frontier(options,directions,steps) {
+  function frontier(options,directions,steps,skillBudget) {
     const groups=new Map(),out=[];
     for (const e of options) {
       if (e.fixed || e.origin==='saved' || e.slot<3) {out.push(e);continue;}
       const cls=JSON.stringify([e.gender,e.hard,e.item?.technicId||0,e.tokens,e.cost,
-        e.body.forced,e.body.ac && e.item?.requiredSkill]);
+        e.body.forced,e.body.ac && e.item?.requiredSkill,skillBudget?e.skillRequirements:null]);
       let front=groups.get(cls);
       if (!front) groups.set(cls,front=[]);
       let dominated=false;
@@ -82,6 +82,8 @@
   function explore({pool,locked,units,fixed,free,fixedGear,s,baseline,st,inputs,best,timeUp,evaluate,compare,sign,gap,value,mainWeapon,notify,steps}) {
     inputs={...inputs,targetRace:normalizeTargetRaceKey(inputs.targetRace)};
     const goals=[...s.objectives,...s.conditions.map(c=>c.key)];
+    const skillPlan=s.skillBudget ? g.MOECatalogCandidates.skillPlan : null;
+    const skillFloor=skillPlan?.(st,s,[],[]);
     const technique=!s.dps && MOE_TECHNIQUE_DAMAGE.get(inputs.attackType);
     const action=technique && {skill:technique.skillName,magic:technique.family==='magic',
       element:'element:'+({2:'無',3:'火',4:'水',5:'風',6:'地'})[technique.definition?.element]+'属性',
@@ -150,6 +152,8 @@
       e.useful=!!e.grantees || e.total.some(v=>v!==0) || e.base.some(v=>v!==0) || e.weapon || e.slot===2 ||
         (s.dps && e.rows?.some(row=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(row)));
       e.baseScore=objectives.reduce((sum,a)=>sum+e.total[a.idx]*a.factor,0);
+      if(skillPlan) e.budgetSkills=e.rows ? skillPlan(st,s,[],[e]).entries.filter(r=>r.sources.length).map(r=>[r.skill,r.value])
+        : (e.skillRequirements||[]).map(r=>[r.skill||r.name,Number(r.min??r.required)||0]).filter(([,min])=>min>0);
     }
     for (const group of pool) for (const e of group) prepare(e);
     for (const b of units) prepare(b);
@@ -161,7 +165,7 @@
       return ds.every(d=>d===ds[0])?ds[0]:0;
     });
     let front;
-    const reduce=()=>front || (front=body.map(group=>frontier(group,directions,steps)));
+    const reduce=()=>front || (front=body.map(group=>frontier(group,directions,steps,s.skillBudget)));
     const lane=s.lane===1?1:0;
     const conversionWeight=objectives.reduce((n,a)=>n+(offense(dims[a.idx])?a.factor:0),0);
     const hands=body.slice(0,2).flat().filter(e=>e.weapon);
@@ -241,7 +245,24 @@
       const selected=fixedGear.slice(),chosen=[],groups=new Set(),hard=new Set(),taken=new Set(),identities=new Set();
       let slots=baseline.slots,pets=baseline.pets,gender=s.gender,at=initial.slice();
       const scale=[2,1,4,.5,10][seed%5], noise=seed<4?0:.04+(seed%6)*.047;
+      // Cheap marginal skill cost for building initial candidates. Some seeds
+      // ignore this estimate so alternate mastery paths can still be found.
+      const budgeted=skillFloor && seed%4!==3;
+      const levels=new Map(skillFloor?.entries.map(r=>[r.skill,r.value]));
+      let skillTotal=skillFloor?.total || 0;
+      function skillCost(e,apply=false){
+        if(!budgeted || !e.budgetSkills.length)return 0;
+        let cost=0;
+        const raised=new Map();
+        for(const [skill,min] of e.budgetSkills){
+          const before=raised.get(skill)??levels.get(skill)??0;
+          if(min>before){cost+=min-before;raised.set(skill,min);}
+        }
+        if(apply)for(const [skill,min] of raised)levels.set(skill,min);
+        return cost;
+      }
       function room(e) {
+        if (budgeted && skillTotal+skillCost(e)>skillFloor.cap+1e-8) return false;
         if (e.slot!=null) {
           if (selected[e.slot] || (gender && e.gender && gender!==e.gender)) return false;
           if (e.hard.some(k=>hard.has(k))) return false;
@@ -258,6 +279,7 @@
       const blocked=e=>e.tokens.some(t=>groups.has(t));
       function put(e) {
         if (!e) return;
+        skillTotal+=skillCost(e,true);
         if (e.slot!=null) {
           selected[e.slot]=e;
           if (e.gender) gender=e.gender;
@@ -287,6 +309,7 @@
             if (!taken.has(u) && !blocked(u)) gain+=Math.max(0,merit(u.total,at,scale));
           if (noise && gain>0) gain*=1+noise*(2*next()-1);
           gain-=cost*(seed%4===2 ? .9 : .002);
+          if(budgeted && !required)gain/=1+skillCost(e)/Math.max(35,skillFloor.cap-skillTotal);
           if (gain>score) {score=gain;top=e;}
         }
         put(top);

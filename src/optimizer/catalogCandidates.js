@@ -11,6 +11,7 @@
   const family = row => row.catalogInputs?.petFamily || petId(row);
   const isFood = rule => rule?.category === '食べ物Buff';
   function initialize() {
+    skillPrerequisiteIndex=null;
     items = equipmentCatalogItems();
     byId = new Map(items.map(i => [idOf(i), i]));
     rules = new Map(REVIEWED_BUFF_CATALOG_PHASE1.map(r => [r.id,r]));
@@ -311,6 +312,106 @@
       return have >= +(r.required ?? r.min ?? 0) && (r.max == null || have <= +r.max);
     });
   }
+  // Budget counts native/base skill, not bonuses on the casting gear.
+  // Intersect per-skill requirements; a skill shared by five techniques is paid once.
+  function skillPlan(st,s,gear,units) {
+    const skills=st.skillSim.skills, cap=st.skillSim.cap || 850;
+    const initial=new Map(Object.entries(skills).filter(([,n])=>n>0)
+      .map(([skill,n])=>[skill,{min:Math.round(n*10),max:1000,sources:[]}]));
+    const shared=[], choices=[], unknown=new Set(), externalNames=new Set();
+    const normalize=name=>techniqueRequirementName(name).replace(/隱/g,'隠');
+    const mastery=globalThis.MOE_MASTERY_CATALOG;
+    const library=globalThis.MOE_WIKI_PLAYER_CATALOG;
+    const byName=()=> skillPrerequisiteIndex ||= new Map(
+      [...(library?.rows||[]),...(library?.attacks||[]),...Array.from(rules.values(),r=>r.wikiRow).filter(Boolean)]
+        .map(row=>[normalize(row.name),row]));
+    const gate=(requirements,source,tier=0)=>requirements.map(r=>({
+      skill:r.skill || r.name, min:Math.max(tier,+(r.min ?? r.required ?? 0)),
+      max:r.max,source
+    })).filter(r=>r.min>0||r.max!=null);
+    function add(key,terms=[]) {
+      if(terms.includes(key))return [[]];
+      const prereq=mastery?.techniqueRequirements?.[key];
+      if(!prereq)return [[]];
+      return prereq.alternatives.flatMap(variant=>{
+        let plans=[[]];
+        for(const term of variant){
+          const name=normalize(term.name);
+          let rows, more=[[]];
+          if(term.code){
+            const m=mastery.records.find(x=>x.code===term.code);
+            const first=m?.tiers?.reduce((n,t)=>Math.min(n,t.min),Infinity);
+            if(!m?.requirements.length || !Number.isFinite(first)){unknown.add(term.name);continue;}
+            rows=gate(m.requirements,term.name,first);
+          }else{
+            const tech=byName().get(name)||byName().get(name+'マスタリー');
+            if(!tech?.requirements?.length){unknown.add(term.name);continue;}
+            rows=gate(tech.requirements,term.name);
+            more=add(name,[...terms,key]);
+          }
+          plans=plans.flatMap(plan=>more.map(extra=>[...plan,...rows,...extra]));
+        }
+        return plans;
+      });
+    }
+    const take=variants=>variants.length===1?shared.push(...variants[0]):choices.push(variants);
+    const action=s.skillPlanAction;
+    if(action&&action!=='attack'){
+      const attack=MOE_TECHNIQUE_DAMAGE.skillEligibility(action,skills);
+      shared.push(...gate(attack.requirements.filter(r=>!r.optional),attack.name));
+      take(add(normalize(attack.name)));
+    }
+    if(s.castPlanRule?.wikiRow) {
+      const rule=s.castPlanRule;
+      shared.push(...gate(rule.wikiRow.requirements||[],rule.name));
+      take(add(normalize(rule.name)));
+    }
+    for(const e of gear)if(e?.skillRequirements?.length)shared.push(...gate(e.skillRequirements,e.name));
+    for(const u of units){
+      if(u.kind!=='tech'){u.rows.forEach(r=>externalNames.add(r.name));continue;}
+      for(const row of u.rows){
+        const rule=rules.get(row.catalogRuleId), wiki=rule?.wikiRow;
+        if ((wiki && !isOwn({tech:s.tech==='own'?'own':'mixed'},rule)) || row.catalogInputs?.receivedEffect){
+          externalNames.add(row.name);continue;
+        }
+        if(!wiki?.requirements?.length){unknown.add(row.name);continue;}
+        shared.push(...gate(wiki.requirements,row.name));
+        take(add(normalize(wiki.name)));
+        if((+row.clientBuffDefinitionId||wiki.internalId)===2429)
+          shared.push({skill:'生命力',min:70,source:row.name});
+        const cast=row.catalogNumeric?.activationSkill;
+        const scaleSkill=cast?.name || rule.skillLabel || wiki.requirements[0]?.skill;
+        const base=cast?.base ?? (cast!==null && /skill/i.test(rule.inputKind||'') ? row.catalogInputs?.skill : undefined);
+        if(scaleSkill && Number.isFinite(base) && base>0)
+          shared.push({skill:scaleSkill,min:base,source:row.name+'（計算時）'});
+      }
+    }
+    function merge(plan,rows){
+      for(const {skill,min,max,source} of rows){
+        if(!skill || !Object.hasOwn(skills,skill)){unknown.add(skill||source);continue;}
+        const prev=plan.get(skill)||{min:0,max:1000,sources:[]};
+        plan.set(skill,{min:Math.max(prev.min,Math.ceil(min*10-1e-8)),
+          max:Math.min(prev.max,max==null?1000:Math.floor(max*10+1e-8)),
+          sources:prev.sources.includes(source)?prev.sources:[...prev.sources,source]});
+      }
+      return plan;
+    }
+    const base=merge(initial,shared);
+    let best;
+    function solve(plan,i){
+      if(i<choices.length){for(const variant of choices[i])solve(merge(new Map(plan),variant),i+1);return;}
+      const total=[...plan.values()].reduce((sum,v)=>sum+v.min,0);
+      const conflicts=[...plan].filter(([,v])=>v.min>v.max).map(([skill,v])=>({skill,min:v.min/10,max:v.max/10}));
+      if(best&&(best.conflicts.length<conflicts.length||
+          (best.conflicts.length===conflicts.length && best.total<=total)))return;
+      best={plan,total,conflicts};
+    }
+    solve(base,0);
+    const entries=[...best.plan].map(([skill,v])=>({skill,value:v.min/10,current:skills[skill]||0,sources:v.sources}));
+    return {entries,total:best.total/10,cap,excess:Math.max(0,Math.round((best.total-cap*10)))/10,
+      conflicts:best.conflicts,unknown:[...unknown],external:[...externalNames]};
+  }
+  let skillPrerequisiteIndex;
   function equipmentPool(st,s,policy,progress) {
     const pool=slots.map(()=>[]), locked=new Map(), excluded=new Set(), registered=new Set();
     const skills=st.skillSim.skills;
@@ -359,7 +460,7 @@
       // A proposal attaches request-specific score vectors. Keep the shared
       // catalog index immutable across searches with different objectives.
       const entry = {key,alias,id,slot:i,origin,index,fixed:!!fixed,body:base,bonuses:hint.bonus?[{...hint.bonus}]:[],hard:hint.hard,
-        row:cached, item, name:row?.name||item?.name, weapon:isWeapon, weaponSkills,
+        row:cached, item, name:row?.name||item?.name, weapon:isWeapon, weaponSkills, skillRequirements:req,
         grants:row ? equipmentEffectId(row) : +item.technicId||0,
         both:isWeapon && (row ? optimizerWeaponUsesBothHands(row) : weaponSkills.includes('弓') || /2HAND|両手/i.test(item.weaponHand || item.equip || '')),
         projectile:isWeapon ? projectileWeaponKind(weaponInfo) : '',
@@ -489,13 +590,14 @@
     const child=({511:'ダンス',513:'ダンス',509:'ダンス',395:'銃器'})[wiki?.internalId];
     if (child && (!s.receivedEffects || (child==='ダンス' && s.tech==='own'))) return null;
     const own=isOwn(s,rule), req=wiki?.requirements || [];
-    if (own && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
-    if (own && (!req.length || id!==14487 && !skillOK(req,st.skillSim.skills) ||
-        !techniqueMasteryCondition(wiki,st).ok)) return null;
+    if (own && !s.skillBudget && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
+    if (own && (!req.length || !s.skillBudget && (id!==14487 && !skillOK(req,st.skillSim.skills) ||
+        !techniqueMasteryCondition(wiki,st).ok))) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
     const override=Object.hasOwn(s.castOverrides||{},rule.id)?s.castOverrides[rule.id]:null;
     const profile=skillProfile(s,rule,own);
-    const skill=override?.skill ?? profile ?? (own ? +st.skillSim.skills[skillName] : s.casterSkill);
+    const floor=s.skillBudget ? +(req.find(r=>r.skill===skillName)?.min||0) : 0;
+    const skill=override?.skill ?? profile ?? (own ? Math.max(floor,+st.skillSim.skills[skillName]||0) : s.casterSkill);
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
     const input={skill:skill||0,magic:override?.magic ?? (own?s.ownMagic ?? s.casterMagic:s.casterMagic)};
     if (area) input.receivedEffect=true;
@@ -680,5 +782,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({skillPlan,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);
