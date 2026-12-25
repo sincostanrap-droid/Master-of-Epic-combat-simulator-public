@@ -13,6 +13,7 @@
   function initialize() {
     skillPrerequisiteIndex=null;
     activationGearIndex.clear();
+    activationBuffIndex.clear();
     items = equipmentCatalogItems();
     byId = new Map(items.map(i => [idOf(i), i]));
     rules = new Map(REVIEWED_BUFF_CATALOG_PHASE1.map(r => [r.id,r]));
@@ -24,6 +25,12 @@
       }
     }
     lookup = key => ids.get(String(key || '')) || null;
+    for(const item of items){
+      if(!item.technicId || !item.equipBuff?.name || restricted(item)) continue;
+      const key=techniqueRequirementName(item.equipBuff.name);
+      if(!activationBuffIndex.has(key))activationBuffIndex.set(key,new Set());
+      activationBuffIndex.get(key).add(+item.technicId);
+    }
     hints = new Map();
   }
   function inventory() {
@@ -362,15 +369,21 @@
       shared.push(...gate(attack.requirements.filter(r=>!r.optional),attack.name));
       take(add(normalize(attack.name)));
     }
+    function withCastGear(u){
+      if(!u?.setupGear?.length) return;
+      const choices=u.setupSetSlots?.length?u.setupSetSlots.map(slot=>u.setupGear.filter(item=>item.slot===slot)):[u.setupGear];
+      for(const options of choices)if(options.length)
+        take(options.map(item=>gate(item.requirements||[],item.name+'（発動時）')));
+    }
     if(s.castPlanRule?.wikiRow) {
       const rule=s.castPlanRule;
       shared.push(...gate(rule.wikiRow.requirements||[],rule.name));
-      take(add(normalize(rule.name)));
+      if(s.castGear?.setupGear)withCastGear(s.castGear);
+      else take(add(normalize(rule.name)));
     }
     for(const e of gear)if(e?.skillRequirements?.length)shared.push(...gate(e.skillRequirements,e.name));
     for(const u of units){
-      if(u.setupGear?.length)
-        take(u.setupGear.map(item=>gate(item.requirements||[],item.name+'（発動時）')));
+      withCastGear(u);
       if(u.kind!=='tech'){u.rows.forEach(r=>externalNames.add(r.name));continue;}
       for(const row of u.rows){
         const rule=rules.get(row.catalogRuleId), wiki=rule?.wikiRow;
@@ -379,7 +392,7 @@
         }
         if(!wiki?.requirements?.length){unknown.add(row.name);continue;}
         shared.push(...gate(wiki.requirements,row.name));
-        if (!canSwapAfterCast.has(+row.clientBuffDefinitionId || wiki.internalId)) take(add(normalize(wiki.name)));
+        if (!equipmentGrant(wiki,wiki.internalId || +row.clientBuffDefinitionId)) take(add(normalize(wiki.name)));
         if((+row.clientBuffDefinitionId||wiki.internalId)===2429)
           shared.push({skill:'生命力',min:70,source:row.name});
         const cast=row.catalogNumeric?.activationSkill;
@@ -531,16 +544,34 @@
     [12399,[12395]],[13832,[13831]],[11263,[11264]],[13727,[13478]],[13097,[13096]],
     [11025,[10988]],[1570,[1564]],[14487,[14486]],[14095,[14092]]
   ]);
-  // These two effects persist after restoring the combat loadout.
-  const canSwapAfterCast=new Set([9474,13727]);
-  const activationGearIndex=new Map();
-  function gearForActivation(id) {
-    if (!activationGearIndex.has(id)) {
-      const grants=grantIds.get(id)||[];
-      activationGearIndex.set(id,items.filter(i=>grants.includes(+i.technicId)&&!restricted(i))
-        .map(i=>({name:i.name,slot:i.slot,requirements:i.requirements||i.weaponReq||[]})));
+  // Keep equipment-linked attacks and mechanical movement conservatively on
+  // their granting gear. For other independent Buffs, support a cast loadout.
+  const keepGrantGear=new Set([1570,5828,7472,8131,8198,11025,12332,12399]);
+  const observedSwap=new Set([9474,13727]);
+  const requiredSetSlots=new Map([[12447,['防具: 頭','防具: 胴','防具: パンツ','防具: 手','防具: 靴','防具: 肩']],
+    [13472,['防具: 胴','防具: 靴','装飾: 頭']],[12822,['防具: 胴','防具: パンツ','防具: 靴']]]);
+  const activationGearIndex=new Map(),activationBuffIndex=new Map();
+  function equipmentGrant(wiki,id) {
+    if(grantIds.has(id))return grantIds.get(id);
+    const label=(wiki?.info||'').match(/発動に必要な\s*Buff\s*[:：]\s*([^\r\n]+)/i)?.[1]?.trim();
+    if(!label)return null;
+    const alternatives=label.split(/\s+(?:or|または|又は)\s+/i);
+    const providers=alternatives.map(name=>activationBuffIndex.get(techniqueRequirementName(name)));
+    // An unmatched alternative may be a non-equipment route such as a mastery.
+    return providers.every(Boolean)?[...new Set(providers.flatMap(p=>[...p]))]:null;
+  }
+  function gearForActivation(wiki,id,grants) {
+    const key=(id||wiki?.key)+'|'+grants.join(',');
+    if (!activationGearIndex.has(key)) {
+      activationGearIndex.set(key,items.filter(i=>grants.includes(+i.technicId)&&!restricted(i))
+        .map(i=>({name:i.name,slot:i.slot,requirements:i.requirements?.length?i.requirements:i.weaponReq||[]})));
     }
-    return activationGearIndex.get(id);
+    return activationGearIndex.get(key);
+  }
+  function setupRequirementsMet(u,gear){
+    if(!u.requires)return true;
+    const matching=gear.filter(e=>e && u.requires.includes(e.grants));
+    return u.setupSetSlots?.length?u.setupSetSlots.every(slot=>matching.some(e=>slots[e.slot]===slot)):matching.length>0;
   }
   function equipmentEffectId(row) {
     return row?.equipBuffEnabled ? Number(row.equipBuffTechnicId || String(row.equipBuffCatalogId||'').replace(/^technic-/,'')) : 0;
@@ -560,11 +591,12 @@
   }
   function activation(row,s) {
     const rule=rules.get(row.catalogRuleId),wiki=rule?.wikiRow;
-    const id=+row.clientBuffDefinitionId || wiki?.internalId;
-    const grant=grantIds.get(id);
-    const swappable=canSwapAfterCast.has(id);
-    const requires=grant && (s.strictGear || !swappable && (isOwn(s,rule) || id===1570)) ? grant : null;
-    const setupGear=swappable?gearForActivation(id):null;
+    const id=wiki?.internalId || +row.clientBuffDefinitionId;
+    const grant=equipmentGrant(wiki,id);
+    const requires=grant && (s.strictGear || keepGrantGear.has(id)) ? grant : null;
+    const setupGear=grant?gearForActivation(wiki,id,grant):null;
+    const setupSetSlots=requiredSetSlots.get(id)||null;
+    const setupAssumed=!!grant&&!observedSwap.has(id)&&!requires;
     const label=({
       2429:'レゾナンス フォースを発動済みと仮定',
       1570:'ドワーヴン ライフルの特殊効果が発動中と仮定',
@@ -579,10 +611,10 @@
       7472:'ドライビング、レッドゾーン、トランスフォーム・タイタン！のいずれか'
     })[id] || wiki?.info?.split(/発動に必要な\s*Buff\s*[:：]?\s*/i)[1]?.split(/\r?\n/)[0]?.trim() ||
       (wiki && globalThis.MOE_MASTERY_CATALOG?.techniqueRequirements?.[techniqueRequirementName(wiki.name)]?.text) || '';
-    const note=[id===12338?'ペット経験値 ＋20%（通常攻撃のみ）':id===10049?'ペット経験値 ＋5%（詠唱制限）':'',label && '発動条件　'+label,grant && !swappable && (requires?'必要装備を維持':'発動後の装備変更を許可'),
+    const note=[id===12338?'ペット経験値 ＋20%（通常攻撃のみ）':id===10049?'ペット経験値 ＋5%（詠唱制限）':'',label && '発動条件　'+label,
       row.catalogInputs?.chargeStage && (row.catalogInputs.chargeStage+'段階の付与に成功した状態。チャージ中の消費と時間は未評価'),
       optimizerOneHitBuff(row) && '一撃限定',row.catalogInputs?.receivedEffect && row.note].filter(Boolean).join(' ／ ');
-    return {requires,note,setupGear};
+    return {requires,note,setupGear,setupSetSlots,setupAssumed};
   }
   function skillProfile(s,rule,own){
     const skill=rule.skillLabel||rule.wikiRow?.requirements?.[0]?.skill;
@@ -608,7 +640,7 @@
     const own=isOwn(s,rule), req=wiki?.requirements || [];
     if (own && !s.skillBudget && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
     if (own && (!req.length || !s.skillBudget && (id!==14487 && !skillOK(req,st.skillSim.skills) ||
-        !canSwapAfterCast.has(id) && !techniqueMasteryCondition(wiki,st).ok))) return null;
+        !equipmentGrant(wiki,id) && !techniqueMasteryCondition(wiki,st).ok))) return null;
     const skillName=rule.skillLabel || req[0]?.skill;
     const override=Object.hasOwn(s.castOverrides||{},rule.id)?s.castOverrides[rule.id]:null;
     const profile=skillProfile(s,rule,own);
@@ -705,8 +737,8 @@
       });
       if (!fixed && !bonuses.some(b=>Object.keys(b.effects).length) && !rows.some(r=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(r))) return reject('比較できる効果がありません。');
       const own = kind==='pets' ? MOE_PET_PARTY.usage({composite:rows}).own : 0;
-      const {requires,note,setupGear}=kind==='tech'?activation(rows[0],s):{};
-      units.push({key,alias,name,kind,rows,indexes,fixed,timed,family:familyId,own,bonuses,incomplete,requires,note,setupGear,
+      const {requires,note,setupGear,setupSetSlots,setupAssumed}=kind==='tech'?activation(rows[0],s):{};
+      units.push({key,alias,name,kind,rows,indexes,fixed,timed,family:familyId,own,bonuses,incomplete,requires,note,setupGear,setupSetSlots,setupAssumed,
         identity:familyId?'pet:'+familyId:buffId(rows[0]) || ''});
     }
     const saved=normalizeCompositeRows(st.composite);
@@ -798,5 +830,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({skillPlan,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({skillPlan,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

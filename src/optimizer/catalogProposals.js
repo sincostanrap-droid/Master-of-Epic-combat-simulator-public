@@ -271,7 +271,7 @@
           if (e.weapon && selected[2] && (!e.projectile || selected[2].ammo && selected[2].ammo!==e.projectile)) return false;
           return true;
         }
-        if (e.requires && !selected.some(g=>g && e.requires.includes(g.grants))) return false;
+        if (!g.MOECatalogCandidates.setupRequirementsMet(e,selected)) return false;
         if (e.rows.some(r=>r.catalogInputs?.receivedEffect && +r.clientBuffDefinitionId===1490) &&
             mainWeapon(selected)?.projectile!=='gun') return false;
         return !taken.has(e) && (!e.identity || !identities.has(e.identity)) && pets+e.own<=s.maxPets;
@@ -317,8 +317,12 @@
       }
       for (const u of fixed) put(u);
       for (const e of locked.values()) put(e);
-      for (const u of fixed) if (u.requires && !selected.some(g=>g && u.requires.includes(g.grants)))
-        pick(u.providers,true);
+      for (const u of [...fixed,...(s.castGear?[s.castGear]:[])]) if (u.requires && !g.MOECatalogCandidates.setupRequirementsMet(u,selected)){
+        if(u.setupSetSlots?.length){
+          for(const slot of u.setupSetSlots)if(!selected.some(e=>e && g.MOECatalogCandidates.slots[e.slot]===slot && u.requires.includes(e.grants)))
+            pick(u.providers.filter(e=>g.MOECatalogCandidates.slots[e.slot]===slot),true);
+        }else pick(u.providers,true);
+      }
       if (anchor) {
         // Destroy a varying subset of whole pieces and pet packages. Locks
         // were already placed. Occasionally replace both hands and ammo.

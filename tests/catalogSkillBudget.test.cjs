@@ -70,6 +70,22 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  castSt.skillSim.skills['暗黒命令']=1;
  castSt.skillSim.skills['生命力']=60;
  const grants=['release-of-force','unlimited-force'];
+ const knownSetup=(id,strictGear=false)=>{
+   const rule=rules.find(r=>r.wikiRow?.internalId===id);
+   assert.ok(rule,'missing '+id);
+   return c.describeActivation({catalogRuleId:rule.id},{strictGear,tech:'own'});
+ };
+ for(const [id,name] of [[11228,'仙人の道衣'],[11775,'赤龍帝の籠手'],[13097,'魔封蝋のネックレス'],[14308,'シスフレニー ドレス']]){
+   const setup=knownSetup(id);
+   assert.equal(setup.requires,null);
+   assert.ok(setup.setupGear.some(e=>e.name===name),name);
+ }
+ const gun=knownSetup(1570);
+ assert.equal(gun.requires[0],1564);
+ const set=knownSetup(12447,true);
+ assert.equal(set.setupSetSlots.length,6);
+ assert.equal(c.setupRequirementsMet(set,[{slot:c.slots.indexOf('防具: 頭'),grants:12446}]),false);
+ assert.equal(c.setupRequirementsMet(set,set.setupSetSlots.map(slot=>({slot:c.slots.indexOf(slot),grants:12446}))),true);
  const names=[['チェインアーム ブレスレット'],['ドラゴニック ウィッグ','ドラゴニック ウイング']];
  for (const strictGear of [false,true]) {
   const settings={tech:'own',casterSkill:100,casterMagic:100,ownMagic:100,food:'none',pets:'none',

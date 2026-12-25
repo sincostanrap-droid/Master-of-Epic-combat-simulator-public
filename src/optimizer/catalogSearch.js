@@ -238,8 +238,8 @@
     }
     const main=mainWeapon(gear);
     if (s.weapon && !main?.weaponSkills.includes(s.weapon)) return false;
-    for (const u of buffs) if (u.requires && !gear.some(e=>e &&
-        u.requires.includes(C.equipmentEffectId(C.materialize(e,s))))) return false;
+    if (s.castGear && !C.setupRequirementsMet(s.castGear,gear)) return false;
+    for (const u of buffs) if (!C.setupRequirementsMet(u,gear)) return false;
     if (main?.projectile!=='gun' && buffs.some(u=>u.rows.some(r=>r.catalogInputs?.receivedEffect &&
         String(r.clientBuffDefinitionId)==='1490'))) return false;
     if (gear[2] && (!main?.projectile || gear[2].ammo && gear[2].ammo!==main.projectile)) return false;
@@ -281,14 +281,14 @@
       e.stackKey=equipmentBuffStackKey(resolved);
       if (e.stackKey && equipmentBuffHasEffect(resolved)) stack.set(e.stackKey,e);
     }
-    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,skillPlan,ok:result.penalty===0,
+    return {key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,skillPlan,castGear:s.castGear?{setupGear:s.castGear.setupGear,setupSetSlots:s.castGear.setupSetSlots,setupAssumed:s.castGear.setupAssumed,keepSetupGear:s.castGear.keepSetupGear}:null,ok:result.penalty===0,
       gear:gear.filter(Boolean).map(e=>{
         const row=C.materialize(e,s);
         const latest=stack.get(e.stackKey);
         return {key:e.key,slot:C.slots[e.slot],id:e.id,index:e.index,fixed:e.fixed,row,
           info:e.info || (e.info=equipmentInfo(row)),duplicate:latest && latest!==e?C.slots[latest.slot]:''};
       }),
-      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,setupGear:u.setupGear,keepSetupGear:!!u.requires,
+      buffs:buffs.slice().sort((a,b)=>a.order-b.order).map(u=>({key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,setupGear:u.setupGear,setupSetSlots:u.setupSetSlots,setupAssumed:u.setupAssumed,keepSetupGear:!!u.requires,
         info:u.info || (u.info=u.rows.map(row=>[compositeEffectText(row),
           ...(row.catalogNumeric?.pending||[]).map(p=>'未計算　'+p.name)].filter(Boolean).join(' ／ '))),indexes:u.indexes,timed:u.timed,incomplete:u.incomplete}))};
   }
@@ -386,6 +386,8 @@
       const evaluate=numeric.bindCast(rule);
       if(!evaluate)throw Error('指定技の計算式を読み込めません。');
       s.castPlanRule=rule;
+      const castGear=C.describeActivation({catalogRuleId:rule.id},s);
+      if(castGear.setupGear)s.castGear={...castGear,keepSetupGear:!!castGear.requires};
       s.castId=rule.wikiRow.internalId;
       s.castSkill=rule.skillLabel;
       const skill=+st.skillSim.skills[s.castSkill]||0;
@@ -437,11 +439,15 @@
       if (!providers.has(e.grants)) providers.set(e.grants,[]);
       providers.get(e.grants).push(e);
     }
+    if(s.castGear?.requires){
+      s.castGear.providers=s.castGear.requires.flatMap(id=>providers.get(id)||[]);
+      if(!C.setupRequirementsMet(s.castGear,s.castGear.providers))throw Error('比較対象の発動用装備が検索候補にありません。');
+    }
     for (let i=units.length-1;i>=0;i--) {
       const u=units[i];
       if (!u.requires) continue;
       u.providers=u.requires.flatMap(id=>providers.get(id)||[]);
-      if (!u.providers.length) {
+      if (!C.setupRequirementsMet(u,u.providers)) {
         if (u.fixed) throw Error('固定Buff「'+u.name+'」の発動に必要な装備がありません。'+u.note);
         units.splice(i,1);
         if (!u.indexes) {

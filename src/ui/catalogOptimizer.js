@@ -556,21 +556,28 @@
       return `<li><div><span>${esc(item.slot)}${prior===row.name?' · 継続':''}</span><b>${esc(row.name || '空欄')}</b>${bonus?'<small>'+bonus+'</small>':''}${conflict}${txt?'<small>'+txt+'</small>':''}${details}</div>${exclude('gear',i,item)}</li>`;
     });
     const removed=[...before].filter(([slot])=>!result.gear.some(e=>e.slot===slot)).map(([,name])=>name);
+    function setupLabel(u){
+      if(!u)return '';
+      const groups=u.setupSetSlots?.length?u.setupSetSlots.map(slot=>u.setupGear.filter(e=>e.slot===slot)):[u.setupGear];
+      return u.setupGear?.length?'<small class="coActivationSkill">'+esc(
+        (u.keepSetupGear?'発動用（構成に残す）：':u.setupAssumed?'発動用の持ち替え：':'発動時だけ装備：')+
+        groups.map(group=>group.map(e=>e.name+'（'+e.slot+'）').join(' または ')).join(' ＋ ')+
+        (u.keepSetupGear?'':u.setupAssumed?' → 最終装備へ戻す想定（維持は実機未確認）':' → 発動後に最終装備へ戻す')
+      )+'</small>':u.setupGear?'<small>発動用の装備名は未確認</small>':'';
+    }
     const buffs=result.buffs.map((u,i)=>{
       const names=u.rows.map((r,j)=>{
         const rule=r.catalogRuleId ? REVIEWED_BUFF_CATALOG_PHASE1.find(q=>q.id===r.catalogRuleId) : null;
         const skill=activationSkillText(u.kind,r,rule);
         return `<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${skill?'<small class="coActivationSkill">'+esc(skill)+'</small>':''}${detail('効果',[u.info[j]])}`;
       }).join('');
-      const setup=u.setupGear?.length?'<small class="coActivationSkill">'+esc(
-        (u.keepSetupGear?'発動用（構成に残す）：':'発動時だけ装備：')+
-        u.setupGear.map(e=>e.name+'（'+e.slot+'）').join(' または ')+(u.keepSetupGear?'':' → 発動後に最終装備へ戻す')
-      )+'</small>':'';
+      const setup=setupLabel(u);
       return `<li><div><span>${{food:'食べ物',pets:'ペット支援',tech:'技・魔法など'}[u.kind]}</span>${names}${setup}${u.note?'<small>'+esc(u.note)+'</small>':''}</div>${exclude('buffs',i,u)}</li>`;
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
     const notes=[];
     if (s.objectives.includes('castEffect') && s.castLabel) notes.push('比較した効果：'+s.castLabel+'（発動可能と仮定）');
+    const castSetup=setupLabel(result.castGear);
     if (Number.isFinite(stats.petExp) && (s.objectives.includes('petExp')||s.conditions.some(c=>c.key==='petExp')))
       notes.push('ペット経験値　装備・BRE '+stats.petOwner.toFixed(2)+'倍 × 一時補正 '+stats.petTemporary.toFixed(2)+'倍 × ペット側 '+stats.petDirect.toFixed(2)+'倍 → '+stats.petRaw.toFixed(2)+'倍'+(stats.petRaw>=20?'（上限到達・評価は20.00倍）':'')+'。表示前の倍率で計算。');
     if (stats.shorteningSource) notes.push('スキル・アタック短縮　'+format('shortening',stats.shortening)+'　'+stats.shorteningSource+' を採用（同種の最大値）');
@@ -607,6 +614,7 @@
       ${ok?'<button id="coDownload" type="button">構成JSONを保存</button>':''}</div>
       </section>
       ${notes.length?'<div class="coPanel coNotes">'+notes.map(n=>'<p>'+esc(n)+'</p>').join('')+'</div>':''}
+      ${castSetup?'<div class="coPanel coNotes"><b>比較対象の発動用装備</b><p>'+castSetup+'</p></div>':''}
       ${planHtml}
       <div class="coLists">
         <section class="coPanel"><h3>装備 <span>${result.gear.length}部位</span></h3><ul>${equipment.join('') || '<li>装備なし</li>'}</ul></section>
@@ -644,7 +652,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-swapcast1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-castgear1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
