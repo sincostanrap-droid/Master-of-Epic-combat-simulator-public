@@ -8,8 +8,14 @@
     const weapon=raw.weapon || 0;
     const magic=percent('magic',Math.max(80,base.magic));
     if (key==='castEffect')return (raw['skill:'+castSkill]||0)+(castSkill==='強化魔法'?magic*.3:0)+(raw[castElement]||0);
-    if (key==='speed') return percent('speed',Math.max(100,base.speed))+
-      ((raw.convMagicSpeedRate||0)*Math.max(80,base.magic)+(raw.convAvoidSpeedRate||0)*base.avoid)/100;
+    if (key==='speed' || key==='castMoveSpeed') {
+      const speed=percent('speed',Math.max(100,base.speed))+
+        ((raw.convMagicSpeedRate||0)*Math.max(80,base.magic)+(raw.convAvoidSpeedRate||0)*base.avoid)/100;
+      if (key==='speed')return speed;
+      // Ordering hint only: the exact search reevaluates products and the cap.
+      const ref=base.speed>0?base.castMoveSpeed/base.speed:0.4;
+      return ref*speed+Math.max(40,base.castMoveSpeed)*(raw.castMoveBoost||0);
+    }
     const attack=percent('attack',Math.max(140,base.attack))+weapon+
       (raw.convDrunkRate||0)*(+inputs.drunk||0)/100+
       (raw.convMagicRate||0)*Math.max(100,base.magic)/100+(raw.convSpeedRate||0)*Math.max(100,base.speed)/100;

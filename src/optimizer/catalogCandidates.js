@@ -159,12 +159,57 @@
   }
   const extra = {hp:'HP',mp:'MP',st:'ST',weight:'MaxWeight',ac:'AC',hit:'Hit',avoid:'Avoid',delay:'AttackDelay',cast:'MagicDelay',
     fire:'FireRes',water:'WaterRes',wind:'WindRes',earth:'EarthRes',neutral:'NeutralRes'};
-  function values(row, isBuff) {
+  // Use only structured additions and reviewed, fixed effects; do not infer
+  // a speed from flavor text, motion replacements, or unknown percentages.
+  const reviewedSwim=new Map([[11373,30],[9454,20],[6595,80],[10677,10],[13340,20],
+    [13010,20],[12562,20],[6896,80],[7150,10],[7839,50],[9660,20],
+    [9453,20],[8640,30],[13191,30],[14073,50],[12523,65],[9961,20]]);
+  const movementRecords=new Map(MOE_EQUIPMENT_BUFF_NUMERICS.records.map(r=>[r.id,r]));
+  const castMoveEffects=new Map([[449,[1.18,false]]]);
+  for(const record of MOE_EQUIPMENT_BUFF_NUMERICS.records) {
+    const {id}=record;
+    const e=record.effects.find(x=>x.kind===91&&!x.selector&&!x.qualifier&&!x.other10&&!x.other18&&x.value>0&&!(x.flags&0x1000));
+    if(e)castMoveEffects.set(id,[e.value,(e.flags&0x300)===0x100]);
+  }
+  function swimBody(row) {
+    return (row.extraEffects||[]).reduce((n,e)=>n+(e.key==='custom'&&e.name==='泳ぎ速度'&&
+      e.note==='装備本体の未対応追加ステータス'&&Number.isFinite(+e.value)?+e.value:0),0);
+  }
+  function movementBuff(row,world=0) {
+    const id=boostId(row), cast=castMoveEffects.get(id);
+    const swim=(row.catalogNumeric?.values||[]).find(e=>!e.estimated&&e.scope==='本体'&&e.id.startsWith(id+':')&&
+      e.name.startsWith('泳ぎ速度能力への加算')&&Number.isFinite(e.value));
+    const equipment=movementRecords.get(id);
+    const presentOnly=equipment?.effects.some(e=>(e.flags&0x300)===0x100) ||
+      /War\s*Ageでは効果が(?:無|な)い/i.test(row.note||'');
+    return {swimSpeed:world===1&&presentOnly?0:(swim?.value??reviewedSwim.get(id)??0),
+      castFactor:cast && !(cast[1]&&world===1)?cast[0]:1};
+  }
+  function movementStats(equipment,rows,skill,speed,world) {
+    let swimSpeed=0,cast=1;
+    for(const row of equipment)if(row.enabled!==false&&!row.excluded)swimSpeed+=swimBody(row);
+    const seen=new Set();
+    for(const row of rows)if(activeBoostRow(row)){
+      const id=boostId(row);
+      if(!id||seen.has(id))continue;
+      seen.add(id);
+      const m=movementBuff(row,world);
+      swimSpeed+=m.swimSpeed;
+      cast=Math.fround(cast*Math.fround(m.castFactor));
+    }
+    const k=Math.max(0,Math.min(214748.3647,Number(skill)||0));
+    const factor=MOE_COMBAT_CASTING_NUMERICS.movement(k,Math.min(3,cast)).factor;
+    return {swimSpeed,castMoveSpeed:speed*factor};
+  }
+  function values(row, isBuff, world=0) {
     const out = {};
     const put = (key, value) => {if (Number.isFinite(+value) && +value) out[key]=+value;};
     put('attack',isBuff ? row.flatAttack : row.attack);
     put('magic',isBuff ? row.flatMagic : row.magic);
     put('speed',isBuff ? row.flatSpeed : row.speed);
+    const m=isBuff?movementBuff(row,world):null;
+    put('swimSpeed',m?m.swimSpeed:swimBody(row));
+    if(m)put('castMoveBoost',Math.log(m.castFactor));
     put('crit',row.extraCritRatePct);
     if (+row.clientBuffDefinitionId===14698) put('magicToHit',10);
     put('power:キック',row.extraKickAttack);put('power:牙',row.extraFangAttack);
@@ -187,8 +232,8 @@
     }
     return out;
   }
-  function buffHint(row) {
-    const effects=values(row,true);
+  function buffHint(row,world=0) {
+    const effects=values(row,true,world);
     for (const effect of attackDelayBSourcesFromResolvedState({composite:[row]})) {
       const key='shorten:'+effect.skill;
       effects[key]=Math.max(effects[key]||0,effect.percent);
@@ -200,7 +245,7 @@
     const innate=MOE_TECHNIQUE_DAMAGE.weaponSpecial(row,'');
     if (innate?.selected && innate.supported) body['innate:'+innate.target]=.2;
     const b = row.equipBuffEnabled ? equipmentBuffToCompositeRow(row) : null;
-    const hint = b?.enabled ? buffHint(MOE_EQUIPMENT_BUFF_NUMERICS.periodRow(b,s.period,s.world)) : null;
+    const hint = b?.enabled ? buffHint(MOE_EQUIPMENT_BUFF_NUMERICS.periodRow(b,s.period,s.world),s.world) : null;
     const bonus = hint && (compositeHasEffect(b) || Object.keys(hint.effects).length) ? hint : null;
     return {body,bonus,hard:optimizerEquipmentConflictKeys(row)};
   }
@@ -220,7 +265,7 @@
     update(items.map(r=>[idOf(r),r.slot,r.armorClass,r.technicId,r.addStatuses,r.extraStats,r.equipBuff,r.buffRefs]));
     update(buffCatalogItems());
     for (const k of OPTIMIZER_RUNTIME_DATA_KEYS) if (k!=='MOE_SKILL_SIM_KNOWLEDGE') update(g[k]??null);
-    return 'v11-'+(sum>>>0);
+    return 'v12-'+(sum>>>0);
   }
   function buildIndex() {
     return {revision:revision(),entries:items.map(item=>{
@@ -275,7 +320,7 @@
       if (s.weapon && isWeapon && !weaponSkills.includes(s.weapon)) return reject('武器種が一致しません。');
       const cached = row;
       const weaponInfo = row || item;
-      const hint = row ? equipmentHint(row,s) : MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId)
+      const hint = row ? equipmentHint(row,s) : (s.world===1 && s.movementGoal || MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId))
         ? equipmentHint(toRow(item,s,slots[i]),s) : getHint(item);
       const base = {...hint.body};
       const mithril=MOE_EQUIPMENT_BUFF_NUMERICS;
@@ -514,7 +559,7 @@
           if (profile.mode==='refresh' && timed[i]<s.minutes*60 && profile.downtime===null) return reject('更新停止時間が不明です。');
         }
       }
-      const bonuses=rows.map(buffHint);
+      const bonuses=rows.map(r=>buffHint(r,s.world));
       rows.forEach((r,i)=>{
         for(const [k,[v,pre]] of Object.entries(boosts[boostId(r)]||{})){
           if(!pre||s.world!==1)bonuses[i].effects[k]=v*100;
@@ -606,7 +651,7 @@
       if(cast.key===key)return cast.last;
       const effect=cast.evaluate({...row.catalogInputs,equipmentBuffRows});
       const next={...row,...effect};
-      const updated={...unit,rows:[next],info:null,timed:[buffDurationSeconds(next)],bonuses:[buffHint(next)]};
+      const updated={...unit,rows:[next],info:null,timed:[buffDurationSeconds(next)],bonuses:[buffHint(next,world)]};
       cast.key=key;cast.last=updated;
       return updated;
     });
@@ -615,5 +660,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({movementStats,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

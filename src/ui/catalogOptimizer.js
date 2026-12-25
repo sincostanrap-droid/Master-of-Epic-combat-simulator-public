@@ -92,13 +92,13 @@
   const esc=value=>escapeHtml(String(value??''));
   const labels={attack:'攻撃力',damage:'1回のダメージ',castEffect:'指定Buffの効果量',petExp:'ペット経験値倍率',...Object.fromEntries([... '火水風地無'].map(x=>['element:'+x+'属性',x+'属性強化'])),attackDps:'アタックDPS',sustainedDps:'更新込みDPS',
     magic:'魔力',hp:'最大HP',mp:'最大MP',st:'最大ST',weight:'最大所持重量',ac:'AC',hit:'命中',avoid:'回避',crit:'クリ率上昇量',delay:'攻撃ディレイ',
-    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
+    shortening:'スキル・アタック短縮',cast:'魔法ディレイ',castPct:'魔法ディレイ％',speed:'移動速度',swimSpeed:'水中移動速度',castMoveSpeed:'詠唱移動速度',reduction:'被ダメージ軽減',fire:'耐火属性',water:'耐水属性',earth:'耐地属性',
     wind:'耐風属性',neutral:'耐無属性',slots:'Buff枠',pets:'自分のペット',hitRate:'命中率'};
   const direction=k=>['slots','pets','delay','cast','castPct'].includes(k)?-1:1;
   const objectives=()=>['Primary','Secondary','Third'].map(val).filter(Boolean);
   const label=k=>labels[k] || (k.startsWith('skill:')?k.slice(6)+'強化':k);
   const stat=(o,k)=>k.startsWith('skill:') ? (o?.[k] || 0) : o?.[k];
-  const unit=k=>k==='petExp'?'倍':k.startsWith('element:') ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
+  const unit=k=>k==='swimSpeed'?' pt':k==='petExp'?'倍':k.startsWith('element:') ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
   const digits=k=>k==='petExp'?2:['hp','mp','st','slots','pets'].includes(k)?0:1;
   const format=(k,n)=>Number.isFinite(n)?(k==='petExp'?n.toFixed(2):fmt(n,digits(k)))+unit(k):'—';
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
@@ -312,6 +312,8 @@
     const parts=[];
     if (s.tech==='mixed') parts.push('自己Buffは現在のスキル・魔力 '+s.ownMagic+'、外部支援の既定値はスキル '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
     find('PetBoosts').hidden=!goals.includes('petExp');
+    if (goals.includes('swimSpeed')) parts.push('水中移動速度は確認済みの泳ぎ速度加算（pt）で比較します。スキルの基礎値は固定。未確認の水中倍率・特殊移動や実測距離は含みません。');
+    if (goals.includes('castMoveSpeed')) parts.push('詠唱移動が可能な通常詠唱を想定。移動速度、現在の集中力、確認済みの詠唱移動倍率で比較します。移動不可の魔法・特殊動作は対象外です。');
     if (goals.includes('petExp')) parts.push('競合しない装備とBREを乗算。必須条件は倍率で入力。基礎経験値10・取得上限200を想定し、20.00倍までで比較します。');
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
     if (damageGoal && s.action) parts.push(find('Action').selectedOptions[0].dataset.actionLabel+' の1回分');
@@ -619,7 +621,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261222-target-heavy1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-movement1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
