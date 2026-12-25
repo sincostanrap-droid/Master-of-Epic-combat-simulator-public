@@ -132,6 +132,29 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
      assert.equal(c.skillPlan(actor,opts,[],[k]).total,180);
    }
  }
+ // The explicit role-specific element total must reach the native-effect adapter.
+ const elementsSt=structuredClone(base);
+ for(const skill of Object.keys(elementsSt.skillSim.skills))elementsSt.skillSim.skills[skill]=100;
+ const raw={raceSelect:'newtar',str:100,spirit:100,speed:100,weaponDamage:10,weaponSkill:100,techMultiplier:1,atkCap:500};
+ async function castCandidate(tech,castElements) {
+   const settings=ctx.MOECatalogSearch.settingsFor({tech,castElements,casterSkill:100,casterMagic:100,ownMagic:100,food:'none',pets:'none',completeOnly:false},elementsSt,raw);
+   const pool=await c.externalPool(elementsSt,settings,()=>{});
+   const row=pool.units.find(u=>u.rows[0].catalogRuleId==='keen-edge')?.rows[0];
+   assert.ok(row,'Keen Edge must reach the actual catalog pool');
+   return {settings,row};
+ }
+ const unchanged=await castCandidate('all',{external:{3:25,2:1001,9:25}});
+ const externalBoost=await castCandidate('all',{external:{6:25},own:{6:99}});
+ const ownBoost=await castCandidate('own',{own:{6:25},external:{6:99}});
+ const ownZero=await castCandidate('own',{own:{6:0},external:{6:99}});
+ assert.equal(unchanged.settings.castElements.external[3],25);
+ assert.ok(!Object.hasOwn(unchanged.settings.castElements.external,2)&&!Object.hasOwn(unchanged.settings.castElements.external,9));
+ assert.equal(externalBoost.row.catalogInputs.casterElementStrengthByElement[6],25);
+ assert.equal(ownBoost.row.catalogInputs.casterElementStrengthByElement[6],25);
+ const findEffect=row=>row.catalogNumeric.values.find(v=>v.id==='10726:0').value;
+ assert.ok(findEffect(externalBoost.row)>findEffect(unchanged.row));
+ assert.equal(findEffect(ownBoost.row),findEffect(externalBoost.row));
+ assert.equal(findEffect(ownZero.row),findEffect(unchanged.row));
  const grants=['release-of-force','unlimited-force'];
  const knownSetup=(id,strictGear=false)=>{
    const rule=rules.find(r=>r.wikiRow?.internalId===id);

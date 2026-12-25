@@ -704,6 +704,13 @@
       if (option.defaultValue!=null) input[option.key]=option.defaultValue;
     }
     if(input.casterEquipment)input.casterEquipment=own?'own':'external';
+    const castElements=s.castElements?.[own?'own':'external'];
+    if(castElements&&Object.keys(castElements).length){
+      input.casterElementStrengthByElement=castElements;
+      // Older reviewed estimators read the single-element field.
+      const element=wiki?.definition?.element;
+      if(!rule.wikiPlayerKey && Object.hasOwn(castElements,element))input.casterElementStrengthPct=castElements[element];
+    }
     if (id===11775) input.chargeStage=s.boostStage||1;
     if (id===3745) input.chargeStage=s.manaStage||1;
     if (s.world===1) input.world=1;
@@ -834,9 +841,10 @@
         name:rule.name,tags:rule.conflictGroup || '',catalogRuleId:rule.id,catalogSource:'reviewed-buff-catalog-v1',catalogInputs:inputs};
       if (!rule.wikiRow?.prior && rule.wikiRow?.recipient && rule.wikiRow.recipient!=='player' &&
           !reviewedSelf.has(rule.wikiRow.internalId) && !optimizerOneHitBuff(row)) row.slot=false;
-      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect && !Number.isFinite(s.castOverrides?.[rule.id]?.skill) && !Number.isFinite(skillProfile(s,rule,true))){
+      if(isOwn(s,rule) && !isFood(rule) && !inputs.receivedEffect){
+        const skillPinned=Number.isFinite(s.castOverrides?.[rule.id]?.skill)||Number.isFinite(skillProfile(s,rule,true));
         const evaluate=numeric.bindCast?.(rule);
-        if(evaluate)selfCasts.set(row,{evaluate});
+        if(evaluate)selfCasts.set(row,{evaluate,skillPinned});
       }
       add('rule:'+rule.id,[row],isFood(rule)?'food':'tech',null,false);
     }
@@ -862,7 +870,11 @@
       const row=unit.rows[0],cast=selfCasts.get(row);
       if(!cast)return unit;
       if(cast.key===key)return cast.last;
-      const effect=cast.evaluate({...row.catalogInputs,equipmentBuffRows});
+      const castContext=cast.skillPinned
+        ? {resolvedCastElementPercents:Object.fromEntries(Object.entries(elements).map(([element,ratio])=>[element,ratio*100]))}
+        : {equipmentBuffRows};
+      // The explicit effective skill must not also receive equipment skill bonuses.
+      const effect=cast.evaluate({...row.catalogInputs,...castContext});
       const next={...row,...effect};
       const updated={...unit,rows:[next],info:null,timed:[buffDurationSeconds(next)],bonuses:[buffHint(next,world)]};
       cast.key=key;cast.last=updated;

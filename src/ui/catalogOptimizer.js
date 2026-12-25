@@ -141,7 +141,7 @@
       boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),critical:val('Critical')==='crit',renew:val('Renew'),
       minutes:num('Minutes'),downtime:num('Downtime'),excluded:[...exclusions.keys()],
       pins:Array.from(pins,([key,name])=>({key,name})),
-      skillProfiles:skillProfiles(),
+      skillProfiles:skillProfiles(),castElements:castElements(),
       conditions:Array.from(find('Conditions').children,row=>({
         key:row.children[0].value,op:row.children[1].value,value:row.children[2].valueAsNumber
       }))
@@ -303,6 +303,21 @@
     find('OwnMagicLabel').hidden=!own;
     find('Skill').disabled=find('Magic').disabled=!external;
     find('OwnMagic').disabled=!own;
+    let strengths=0;
+    for(const role of ['own','external']){
+      const enabled=role==='own'?own:external;
+      const group=find(role==='own'?'CastElementsOwn':'CastElementsExternal');
+      group.hidden=!enabled;
+      for(const field of group.querySelectorAll('input')){
+        field.disabled=!enabled;
+        if(enabled&&field.value!=='')strengths++;
+      }
+    }
+    text('ConditionsSummary',s.conditions.length?'必須条件・Buff枠・ペット数（条件 '+s.conditions.length+'件）':'必須条件・Buff枠・ペット数（任意）');
+    text('CastElementsSummary',strengths?'付与者の属性強化（'+strengths+'項目を設定）':'付与者の属性強化（任意）');
+    const changed=strengths||Object.keys(s.skillProfiles).length||
+      external&&(s.casterSkill!==100||s.casterMagic!==100)||own&&s.ownMagic!==100;
+    text('CasterSummary',changed?'付与時のスキル・魔力・属性（設定あり）':'付与時のスキル・魔力・属性（任意）');
     for (const row of find('SkillProfiles').children){
       row.querySelector('select').disabled=!own&&!external;
       for(const [role,enabled] of [['own',own],['external',external]]){
@@ -314,7 +329,6 @@
     find('BoostStage').disabled=find('ManaStage').disabled=!['own','all','mixed'].includes(s.tech);
     find('Level').disabled=s.pets!=='all';
     const parts=[];
-    if (s.tech==='mixed') parts.push('自己Buffは現在のスキル・魔力 '+s.ownMagic+'、外部支援の既定値はスキル '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
     find('PetBoosts').hidden=!goals.includes('petExp');
     if (goals.includes('swimSpeed')) parts.push('水中移動速度は現在の水泳スキル・移動速度・泳ぎ速度補正から推定します。完全に潜った通常遊泳が対象。泳ぎ能力は基礎100込み500（補正+400）まで。水面・特殊移動は対象外です。War Ageは通常マップ扱いです。');
     if (goals.includes('delay')) parts.push('装備とBuffの有効な攻撃ディレイ補正を比較します。装備・Buff枠は−60まで。武器ごとの短縮・モーションはDPSで別に計算します。');
@@ -324,6 +338,7 @@
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
     if (damageGoal && s.action) parts.push(find('Action').selectedOptions[0].dataset.actionLabel+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
+    if (s.tech==='mixed') parts.push('自己Buffは現在のスキル・魔力 '+s.ownMagic+'、外部支援の既定値はスキル '+s.casterSkill+'・魔力 '+s.casterMagic+'。対象が不明な技は自力条件で判定');
     if (s.tech==='all') parts.push('他者から受けられるBuffは外部支援とし、本人のスキル枠に加えません。外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
     if (s.tech==='own') parts.push('自己Buffは現在のスキル・付与時の魔力 '+s.ownMagic);
     if (s.pets==='all') parts.push('新規ペット Lv'+s.petLevel);
@@ -374,6 +389,18 @@
       records.push(['b:'+i+':'+encodeURIComponent(row.name),row.name,'登録Buff '+(i+1)]);
     });
     return records;
+  }
+  function castElements(){
+    const result={},mode=val('Tech');
+    for(const role of ['own','external']){
+      if(!(mode==='mixed'||mode===(role==='own'?'own':'all')))continue;
+      const values={};
+      for(const field of find(role==='own'?'CastElementsOwn':'CastElementsExternal').querySelectorAll('input')){
+        if(field.value!==''&&field.validity.valid)values[field.dataset.castElement]=field.valueAsNumber;
+      }
+      if(Object.keys(values).length)result[role]=values;
+    }
+    return result;
   }
   function skillProfiles() {
     const result=Object.create(null), mode=val('Tech');
@@ -569,7 +596,10 @@
       const names=u.rows.map((r,j)=>{
         const rule=r.catalogRuleId ? REVIEWED_BUFF_CATALOG_PHASE1.find(q=>q.id===r.catalogRuleId) : null;
         const skill=activationSkillText(u.kind,r,rule);
-        return `<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${skill?'<small class="coActivationSkill">'+esc(skill)+'</small>':''}${detail('効果',[u.info[j]])}`;
+        const inputs=r.catalogInputs, element=rule?.wikiRow?.definition?.element;
+        const configured=inputs?.casterElementStrengthByElement?.[element];
+        const elementNote=Number.isFinite(configured)?'付与者の属性強化入力：'+MOE_EQUIPMENT_BUFF_NUMERICS.elementNames[element]+' '+(configured>0?'+':'')+fmt(configured,1)+'%':'';
+        return `<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${skill?'<small class="coActivationSkill">'+esc(skill)+'</small>':''}${detail('効果',[u.info[j],elementNote])}`;
       }).join('');
       const setup=setupLabel(u);
       const role=u.castRole==='external'?'<small>'+(u.onlyOther?'外部支援のみ（自己付与不可）':'外部支援として計算')+'</small>':u.castRole==='self'?'<small>'+(s.tech==='all'?'自力発動と仮定':'自力発動')+'</small>':'';
@@ -654,7 +684,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-partybuffs2',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-cast-ui1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -875,6 +905,12 @@
   function init() {
     const template=find('Template');
     root.append(template.content.cloneNode(true));
+    for(const role of ['Own','External']){
+      const host=find('CastElements'+role);
+      const fields=Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames).map(([id,name])=>
+        '<label>'+esc(name)+'（%）<input type="number" id="coCastElement'+role+id+'" data-cast-element="'+id+'" min="-100" max="1000" step="any" inputmode="decimal" placeholder="'+(role==='Own'?'自動':'0')+'"></label>').join('');
+      host.insertAdjacentHTML('beforeend','<div class="coElementGrid">'+fields+'</div>');
+    }
     initialized=true;
     find('Primary').innerHTML=metricOptions(true);
     find('Action').insertAdjacentHTML('beforeend',MOE_TECHNIQUE_DAMAGE.selectionRecords.filter(t=>t.calculationSupported!==false).map(t=>opt(t.key,MOE_TECHNIQUE_DAMAGE.optionLabel(t))).join(''));
@@ -893,6 +929,7 @@
     find('CastQuery').oninput=queueCastSearch;
     find('Form').onsubmit=run;
     find('Source').onchange=switchSource;
+    find('TryExample').onclick=()=>{find('Source').value='sample';switchSource();find('Primary').focus();};
     find('File').onchange=()=>{const file=find('File').files[0];if (file) importBuild(file);};
     find('Read').onclick=()=>importBuild();
     find('Find').oninput=()=>findCandidates();

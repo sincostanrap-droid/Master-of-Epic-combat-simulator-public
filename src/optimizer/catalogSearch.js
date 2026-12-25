@@ -28,6 +28,16 @@
       if(Object.keys(value).length) profiles[skill]=value;
     }
     s.skillProfiles=profiles;
+    const castElements={};
+    for(const role of ['own','external']){
+      const values={};
+      for(const element of [2,3,4,5,6]){
+        const value=s.castElements?.[role]?.[element];
+        if(Number.isFinite(value)&&value>=-100&&value<=1000)values[element]=value;
+      }
+      if(Object.keys(values).length)castElements[role]=values;
+    }
+    s.castElements=castElements;
     s.objectives=[...new Set(s.objectives.filter(Boolean))];
     if (!s.objectives.length) throw Error('目的を選択してください。');
     s.sustained=s.objectives.includes('sustainedDps');
