@@ -92,6 +92,14 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
    assert.equal(c.otherOnly(rule),false,rule.name);
    assert.equal(c.supportAvailable(rule),true,rule.name);
  }
+ for(const id of [5096,8911,6590,10726,10730,13403,6270,9876,10636,13824,2443,379,375]){
+   const r=rules.find(r=>r.wikiRow?.internalId===id);
+   assert.ok(r,'missing '+id);
+   assert.equal(c.supportAvailable(r),true,r.name);
+   assert.equal(c.skillPlan(base,{tech:'all'},[],[{kind:'tech',rows:[{name:r.name,catalogRuleId:r.id}]}]).total,0,r.name);
+ }
+ const reverse=rules.find(r=>r.wikiRow?.internalId===12835);
+ assert.equal(c.supportAvailable(reverse),false);
  const selfOnly=rules.find(r=>r.wikiRow?.internalId===13727);
  assert.equal(c.supportAvailable(selfOnly),false);
  const dualUnits=dual.map(rule=>({kind:'tech',rows:[{name:rule.name,catalogRuleId:rule.id,catalogInputs:{skill:100}}]}));

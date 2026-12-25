@@ -50,8 +50,10 @@
   };
   // Receivable as well as self-castable, unless the text explicitly bans self.
   // The last three have player tests / explicit party-affecting descriptions.
-  const external=new Set([114,131,132,133,140,142,153,154,155,158,162,163,164,166,384,1538,3690,13825,10733,12936,13826]);
+  const external=new Set([114,131,132,133,140,142,153,154,155,158,162,163,164,166,384,1538,3690,13825,10733,12936,13826,6590,10730]);
   const targetsAlliesText=/(?:自分|自身)(?:自身)?を含(?:む|めた)(?:周囲の)?(?:味方|仲間|PTメンバー|パーティ(?:ー)?メンバー)|(?:味方|仲間|PTメンバー|パーティ(?:ー)?メンバー)(?:全員|一人|1人)?(?:に(?:対して)?|を対象に|の(?:攻撃力|防御力|命中|回避|移動速度|魔力|耐性|身体能力|ステータス|最大HP|最大MP|最大ST)|を(?:強化|回復|保護|聖なる力で包|バーサーク状態に))/i;
+  const partyBuffText=/(?:(?:PT|パーティ(?:ー)?)メンバー(?:とペット)?の(?:動体視力|呪文抵抗力|様々なステータス|クリティカル率|攻撃力)|パーティ(?:ー)?全員の移動速度を速める|味方(?:単体)?の(?:武器の攻撃力|AC・抵抗)|周囲の味方を勇気付け|対象を中心とした周囲の魔力が増加)/i;
+  const selfOnlyText=/(?:自分|自身|術者|使用者)(?:自身)?(?:に|が受ける)?(?:のみ|だけ)(?:に)?(?:効果|有効|適用)|(?:効果|対象)(?:は|：)(?:自分|自身|術者|使用者)(?:自身)?(?:のみ|だけ)/;
   let rulesByDefinition,rulesByName;
   const ruleFor=row=>rules.get(row.catalogRuleId)||rulesByDefinition?.get(+row.clientBuffDefinitionId)||
     rulesByName?.get(techniqueRequirementName(row.name));
@@ -63,8 +65,10 @@
   }
   function supportAvailable(rule){
     const w=rule?.wikiRow,id=w?.internalId;
+    const texts=[w?.info,w?.definition?.description,rule?.description];
+    if(texts.some(text=>selfOnlyText.test(text||'')))return false;
     return otherOnly(rule)||external.has(id)||!!MOE_BUFF_NUMERIC_REGISTRATION.areaChild?.[id]||
-      [509,511,513].includes(id)||[w?.info,w?.definition?.description,rule?.description].some(text=>targetsAlliesText.test(text||''));
+      [509,511,513].includes(id)||texts.some(text=>targetsAlliesText.test(text||'')||partyBuffText.test(text||''));
   }
   function recipientRole(s,rule,row){
     if(otherOnly(rule)||row?.catalogInputs?.receivedEffect)return 'external';
