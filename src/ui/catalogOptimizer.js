@@ -324,7 +324,7 @@
     if (goals.includes('castEffect')) parts.push('指定Buffは現在のスキルと候補構成の魔力・有効な属性強化で評価します。スキル別の付与条件は、別途探索するBuff候補に使います');
     if (damageGoal && s.action) parts.push(find('Action').selectedOptions[0].dataset.actionLabel+' の1回分');
     text('GoalNote',parts.join(' ／ '));find('GoalNote').hidden=!parts.length;
-    if (s.tech==='all') parts.push('外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
+    if (s.tech==='all') parts.push('他者から受けられるBuffは外部支援とし、本人のスキル枠に加えません。外部・理論値の既定スキル '+s.casterSkill+'・魔力 '+s.casterMagic+' を仮定');
     if (s.tech==='own') parts.push('自己Buffは現在のスキル・付与時の魔力 '+s.ownMagic);
     if (s.pets==='all') parts.push('新規ペット Lv'+s.petLevel);
     if (['own','all','mixed'].includes(s.tech) && (s.boostStage>1 || s.manaStage>1))
@@ -560,9 +560,9 @@
       if(!u)return '';
       const groups=u.setupSetSlots?.length?u.setupSetSlots.map(slot=>u.setupGear.filter(e=>e.slot===slot)):[u.setupGear];
       return u.setupGear?.length?'<small class="coActivationSkill">'+esc(
-        (u.onlyOther?'支援者の発動用装備：':u.keepSetupGear?'発動用（構成に残す）：':u.setupAssumed?'発動用の持ち替え：':'発動時だけ装備：')+
+        (u.castRole==='external'?'支援者の発動用装備：':u.keepSetupGear?'発動用（構成に残す）：':u.setupAssumed?'発動用の持ち替え：':'発動時だけ装備：')+
         groups.map(group=>group.map(e=>e.name+'（'+e.slot+'）').join(' または ')).join(' ＋ ')+
-        (u.keepSetupGear||u.onlyOther?'':u.setupAssumed?' → 最終装備へ戻す想定（維持は実機未確認）':' → 発動後に最終装備へ戻す')
+        (u.keepSetupGear||u.castRole==='external'?'':u.setupAssumed?' → 最終装備へ戻す想定（維持は実機未確認）':' → 発動後に最終装備へ戻す')
       )+'</small>':u.setupGear?'<small>発動用の装備名は未確認</small>':'';
     }
     const buffs=result.buffs.map((u,i)=>{
@@ -572,7 +572,7 @@
         return `<b>${esc(r.name)}</b><small>${Number.isFinite(u.timed[j])?fmt(u.timed[j],1)+'秒':'時間不明'}${r.slot===false?' · 枠外':''}${u.incomplete?' · 一部未計算':''}</small>${skill?'<small class="coActivationSkill">'+esc(skill)+'</small>':''}${detail('効果',[u.info[j]])}`;
       }).join('');
       const setup=setupLabel(u);
-      const role=u.castRole==='external'?'<small>'+(u.onlyOther?'外部支援のみ（自己付与不可）':'外部支援として計算')+'</small>':u.castRole==='self'?'<small>自力発動</small>':'';
+      const role=u.castRole==='external'?'<small>'+(u.onlyOther?'外部支援のみ（自己付与不可）':'外部支援として計算')+'</small>':u.castRole==='self'?'<small>'+(s.tech==='all'?'自力発動と仮定':'自力発動')+'</small>':'';
       return `<li><div><span>${{food:'食べ物',pets:'ペット支援',tech:'技・魔法など'}[u.kind]}</span>${names}${role}${setup}${u.note?'<small>'+esc(u.note)+'</small>':''}</div>${exclude('buffs',i,u)}</li>`;
     });
     const removedBuffs=request.state.composite.filter((r,i)=>r.enabled&&!r.excluded&&!result.buffs.some(b=>b.indexes?.includes(i))).map(r=>r.name);
@@ -654,7 +654,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-recipients1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261225-partybuffs1',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();

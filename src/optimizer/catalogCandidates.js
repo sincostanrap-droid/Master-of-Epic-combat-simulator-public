@@ -48,7 +48,10 @@
   const boosts={
     "625":{"petExp":[0.20000004768371582,false]},"7956":{"petExp":[0.10000002384185791,false]},"8305":{"petExp":[0.10000002384185791,false]},"9151":{"petExp":[0.10000002384185791,false]},"9936":{"petExp":[0.10000002384185791,false]},"10049":{"petExp":[0.04999995231628418,false]},"10304":{"petExp":[0.10000002384185791,false]},"10469":{"petExp":[0.10000002384185791,false]},"10510":{"petExp":[0.10000002384185791,false]},"10678":{"petExp":[0.10000002384185791,false]},"10865":{"petExp":[0.10000002384185791,false]},"11323":{"petExp":[0.04999995231628418,false]},"11534":{"petExp":[0.10000002384185791,false]},"11653":{"petExp":[0.10000002384185791,false]},"11784":{"petExp":[0.10000002384185791,false]},"11966":{"petExp":[0.04999995231628418,false]},"12207":{"petExp":[0.10000002384185791,false]},"12338":{"petExp":[0.20000004768371582,false]},"12388":{"petExp":[0.20000004768371582,false]},"12455":{"element:火属性":[0.20000000298023224,true]},"12457":{"element:水属性":[0.20000000298023224,true]},"12460":{"element:水属性":[0.10000000149011612,true]},"12598":{"element:風属性":[0.20000000298023224,false]},"12609":{"element:火属性":[0.20000000298023224,true]},"12610":{"element:地属性":[0.20000000298023224,true]},"12612":{"petExp":[0.10000002384185791,false]},"12620":{"element:火属性":[0.10000000149011612,true]},"12719":{"element:火属性":[0.10000000149011612,true]},"12766":{"element:風属性":[0.20000000298023224,true]},"12772":{"element:水属性":[0.20000000298023224,true]},"13002":{"element:水属性":[0.10000000149011612,true]},"13041":{"petExp":[0.04999995231628418,true]},"13121":{"element:火属性":[0.10000000149011612,true]},"13172":{"element:風属性":[0.20000000298023224,true]},"13284":{"petExp":[0.20000004768371582,false]},"13354":{"element:火属性":[0.10000000149011612,true]},"13387":{"element:水属性":[0.10000000149011612,true]},"13390":{"petExp":[0.20000004768371582,false]},"13394":{"element:火属性":[0.10000000149011612,true]},"13481":{"element:風属性":[0.10000000149011612,true]},"13482":{"element:無属性":[0.15000000596046448,true]},"13485":{"petExp":[0.20000004768371582,false]},"13506":{"element:水属性":[0.10000000149011612,true]},"13614":{"element:火属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true]},"13616":{"petExp":[0.10000002384185791,false]},"13675":{"element:火属性":[0.10000000149011612,true]},"13682":{"element:地属性":[0.10000000149011612,true]},"13691":{"petExp":[0.04999995231628418,true]},"13692":{"petExp":[0.20000004768371582,false]},"13785":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true]},"13787":{"petExp":[0.10000002384185791,true]},"13827":{"element:無属性":[0.15000000596046448,true]},"13868":{"element:地属性":[0.10000000149011612,true]},"13880":{"element:火属性":[0.10000000149011612,true]},"13996":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true],"element:無属性":[0.10000000149011612,true]},"14072":{"element:無属性":[0.15000000596046448,true]},"14095":{"element:火属性":[0.10000000149011612,false],"element:水属性":[0.10000000149011612,false],"element:地属性":[0.10000000149011612,false],"element:風属性":[0.10000000149011612,false],"element:無属性":[0.10000000149011612,false]},"14140":{"element:水属性":[0.20000000298023224,true]},"14258":{"element:水属性":[0.20000000298023224,true]},"14298":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:無属性":[0.10000000149011612,true]},"14301":{"element:地属性":[0.10000000149011612,true]},"14311":{"element:風属性":[0.20000000298023224,true]},"14387":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true],"element:無属性":[0.10000000149011612,true]},"14393":{"element:火属性":[0.10000000149011612,true]},"14404":{"element:水属性":[0.10000000149011612,true]},"14484":{"element:無属性":[0.20000000298023224,true]},"14485":{"element:地属性":[0.15000000596046448,true]},"14581":{"element:風属性":[0.20000000298023224,true]},"14611":{"element:火属性":[0.10000000149011612,true],"element:水属性":[0.10000000149011612,true],"element:風属性":[0.10000000149011612,true],"element:地属性":[0.10000000149011612,true]},"14655":{"petExp":[0.20000004768371582,false]},"14656":{"petExp":[0.10000002384185791,true]},"14685":{"element:水属性":[0.20000000298023224,true]},"14693":{"element:火属性":[0.10000000149011612,true]},"14719":{"element:無属性":[0.10000000149011612,true]},"14725":{"element:無属性":[0.10000000149011612,true]},"14730":{"petExp":[0.10000002384185791,true]}
   };
-  const external=new Set([114,131,132,133,140,142,153,154,155,158,162,163,164,166,384,1538,3690,13825]);
+  // Receivable as well as self-castable, unless the text explicitly bans self.
+  // The last three have player tests / explicit party-affecting descriptions.
+  const external=new Set([114,131,132,133,140,142,153,154,155,158,162,163,164,166,384,1538,3690,13825,10733,12936,13826]);
+  const targetsAlliesText=/(?:自分|自身)(?:自身)?を含(?:む|めた)(?:周囲の)?(?:味方|仲間|PTメンバー|パーティ(?:ー)?メンバー)|(?:味方|仲間|PTメンバー|パーティ(?:ー)?メンバー)(?:全員|一人|1人)?(?:に(?:対して)?|を対象に|の(?:攻撃力|防御力|命中|回避|移動速度|魔力|耐性|身体能力|ステータス|最大HP|最大MP|最大ST)|を(?:強化|回復|保護|聖なる力で包|バーサーク状態に))/i;
   let rulesByDefinition,rulesByName;
   const ruleFor=row=>rules.get(row.catalogRuleId)||rulesByDefinition?.get(+row.clientBuffDefinitionId)||
     rulesByName?.get(techniqueRequirementName(row.name));
@@ -58,16 +61,18 @@
   function otherOnly(rule){
     return [rule?.wikiRow?.info,rule?.wikiRow?.definition?.description,rule?.description].some(text=>otherOnlyText.test(text||''));
   }
+  function supportAvailable(rule){
+    const w=rule?.wikiRow,id=w?.internalId;
+    return otherOnly(rule)||external.has(id)||!!MOE_BUFF_NUMERIC_REGISTRATION.areaChild?.[id]||
+      [509,511,513].includes(id)||[w?.info,w?.definition?.description,rule?.description].some(text=>targetsAlliesText.test(text||''));
+  }
   function recipientRole(s,rule,row){
     if(otherOnly(rule)||row?.catalogInputs?.receivedEffect)return 'external';
-    if(isOwn(s,rule))return 'self';
-    if(s.tech==='mixed')return 'external';
-    return '';
+    if(s.tech==='own')return 'self';
+    return supportAvailable(rule)?'external':'self';
   }
   function isOwn(s,rule){
-    const w=rule?.wikiRow;
-    return !otherOnly(rule) && (s.tech==='own' || s.tech==='mixed' && !external.has(w?.internalId) &&
-      !MOE_BUFF_NUMERIC_REGISTRATION.areaChild?.[w?.internalId] && ![509,511,513].includes(w?.internalId));
+    return !otherOnly(rule) && (s.tech==='own' || s.tech==='mixed' && !supportAvailable(rule));
   }
   const npcEquipmentIds=new Set([
     548,557,558,559,589,927,928,931,933,1087,1088,1090,1091,1185,1186,1187,
@@ -415,7 +420,7 @@
       if(u.kind!=='tech'){u.rows.forEach(r=>externalNames.add(r.name));continue;}
       for(const row of u.rows){
         const rule=ruleFor(row), wiki=rule?.wikiRow;
-        if ((wiki && !isOwn({tech:s.tech==='own'?'own':'mixed'},rule)) || row.catalogInputs?.receivedEffect){
+        if ((u.castRole||recipientRole(s,rule,row))==='external'){
           externalNames.add(row.name);continue;
         }
         if(!wiki?.requirements?.length){unknown.add(row.name);continue;}
@@ -622,10 +627,11 @@
     const rule=ruleFor(row),wiki=rule?.wikiRow;
     const id=wiki?.internalId || +row.clientBuffDefinitionId;
     const grant=equipmentGrant(wiki,id);
-    const requires=grant && (s.forCastMeasure || !otherOnly(rule)) && (s.strictGear || keepGrantGear.has(id)) ? grant : null;
+    const outside=!s.forCastMeasure && recipientRole(s,rule,row)==='external';
+    const requires=grant && !outside && (s.strictGear || keepGrantGear.has(id)) ? grant : null;
     const setupGear=grant?gearForActivation(wiki,id,grant):null;
     const setupSetSlots=requiredSetSlots.get(id)||null;
-    const setupAssumed=!!grant&&!observedSwap.has(id)&&!requires&&!otherOnly(rule);
+    const setupAssumed=!!grant&&!observedSwap.has(id)&&!requires&&!outside;
     const label=({
       2429:'レゾナンス フォースを発動済みと仮定',
       1570:'ドワーヴン ライフルの特殊効果が発動中と仮定',
@@ -863,5 +869,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({skillPlan,otherOnly,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
+  g.MOECatalogCandidates=Object.freeze({skillPlan,otherOnly,supportAvailable,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices,exampleEquipment});
 })(globalThis);

@@ -84,6 +84,25 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  }
  assert.equal(c.otherOnly(rules.find(r=>r.id==='infinity-force')),false);
  assert.equal(c.otherOnly(rules.find(r=>r.id==='berserk')),false);
+ // These are dual-target, not ally-only: party settings spend no owner
+ // skill on them, but solo still pays for using them.
+ const dual=[10733,12936,13826].map(id=>rules.find(r=>r.wikiRow?.internalId===id));
+ for(const rule of dual){
+   assert.ok(rule);
+   assert.equal(c.otherOnly(rule),false,rule.name);
+   assert.equal(c.supportAvailable(rule),true,rule.name);
+ }
+ const selfOnly=rules.find(r=>r.wikiRow?.internalId===13727);
+ assert.equal(c.supportAvailable(selfOnly),false);
+ const dualUnits=dual.map(rule=>({kind:'tech',rows:[{name:rule.name,catalogRuleId:rule.id,catalogInputs:{skill:100}}]}));
+ for(const tech of ['all','mixed']){
+   const externalPlan=c.skillPlan(base,{tech},[],dualUnits);
+   assert.equal(externalPlan.total,0);
+   assert.equal(externalPlan.external.length,3);
+ }
+ const soloPlan=c.skillPlan(base,{tech:'own'},[],dualUnits);
+ for(const skill of ['強化魔法','神秘魔法','回復魔法','シャウト'])
+   assert.ok(soloPlan.entries.some(e=>e.skill===skill),skill);
  const knight=rules.find(r=>r.wikiRow?.internalId===9119);
  const infinity=rules.find(r=>r.id==='infinity-force');
  const actor=structuredClone(base);
@@ -101,6 +120,7 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
      for(const u of p.units)assert.ok(!u.onlyOther,u.name);
    }else{
      assert.equal(k.castRole,'external');
+     assert.equal(i.castRole,'external');
      assert.equal(c.skillPlan(actor,opts,[],[k]).total,180);
    }
  }
