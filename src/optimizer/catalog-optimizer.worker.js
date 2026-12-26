@@ -21,7 +21,7 @@ function loadRuntime(scripts) {
   importScripts(...new Set(modules));
   importScripts(...CATALOG_SCRIPT_URLS.map(path=>new URL(path,appRoot).href));
   importScripts(...['core','catalogCandidates','catalogProposals','catalogSearch']
-    .map(name=>'./'+name+'.js?v=20261225-buff-caster-role1'));
+    .map(name=>'./'+name+'.js?v=20261227-catalog-plan1'));
   MOECatalogCandidates.initialize();
   initialized = true;
 }

@@ -12,8 +12,8 @@
   onclick属性から呼ばれる関数があるため、現時点では module ではなく通常scriptとして読み込みます。
 */
 
-const APP_VERSION = "v1.24.44";
-const APP_VERSION_NOTE = "全候補でも自己Buffの付与条件を反映";
+const APP_VERSION = "v1.25.0";
+const APP_VERSION_NOTE = "全カタログの付与順・装備更新・戦闘時間";
 
 /* 種族係数。攻撃力係数と魔力係数は別管理。 */
 const RACE_COEFFS = {
@@ -7125,7 +7125,7 @@ function normalizeCompositeRows(rows) {
     };
     if(r.catalogNumeric?.version===1)out.catalogNumeric=structuredClone(r.catalogNumeric);
     if (['refresh','normalCast','once','maintained'].includes(r.sustainMode)) out.sustainMode=r.sustainMode;
-    for (const key of ['sustainDurationSeconds','sustainDowntimeSeconds']) {
+    for (const key of ['sustainDurationSeconds','sustainDowntimeSeconds','sustainInitialSeconds']) {
       if (r[key] != null && r[key] !== '' && Number.isFinite(+r[key]) && +r[key]>=0) out[key]=+r[key];
     }
     const duration = buffDurationSeconds(r);
@@ -7463,7 +7463,7 @@ function resolveAllBuffRowsForGroups(st, catalog=null) {
     candidate.group, ...activeBuffGroupTags(candidate.row)
   ].filter(Boolean).map(group => group.toLowerCase())));
   const accepted = new Map();
-  const suppressed = new Set();
+  const suppressed = new Set(), winners=catalog?new Map():null;
   // Preserve the ordering of unrelated conflicts. Within each shared
   // group the saved strength wins, regardless of source or stat score.
   const ordered=[...candidates].sort((a,b)=>b._groupScore-a._groupScore || a._groupOrder-b._groupOrder);
@@ -7482,7 +7482,9 @@ function resolveAllBuffRowsForGroups(st, catalog=null) {
   ordered.forEach(candidate => {
       const groups = groupKeys(candidate);
       if (groups.some(group => accepted.has(group))) {
-        suppressed.add(`${candidate.type}:${candidate.idx}`);
+        const key=`${candidate.type}:${candidate.idx}`;
+        suppressed.add(key);
+        if(winners)winners.set(key,groups.map(group=>accepted.get(group)?.row?.name).filter(Boolean));
       } else {
         groups.forEach(group => accepted.set(group, candidate));
       }
@@ -7503,7 +7505,8 @@ function resolveAllBuffRowsForGroups(st, catalog=null) {
   });
 
   out.composite = (normalized || normalizeCompositeRows(out.composite || [])).map((row, idx) =>
-    suppressed.has(`composite:${idx}`) ? {...row, enabled:false, _suppressedByGroup:true} : row
+    suppressed.has(`composite:${idx}`) ? {...row,enabled:false,_suppressedByGroup:true,
+      ...(winners?{_catalogWinners:winners.get(`composite:${idx}`)}:{})} : row
   );
   out.post = (out.post || []).map((row, idx) =>
     suppressed.has(`post:${idx}`) ? {...row, enabled:false, _suppressedByGroup:true} : row
@@ -11327,8 +11330,16 @@ function computeSustainedAttack(st,inputs,raw,settings=null,initial=null,prepare
   const blocked=resolved.state.composite.slice(0,rows.length).filter(r=>r._suppressedByGroup);
   if(blocked.length)return {supported:false,reasons:['競合しているBuffを外してください：'+blocked.map(r=>r.name).join(' / ')+'（更新による相互上書きは未対応）'],totalDamage:null,averageDps:null};
   const buffs=rows.map(r=>({...r,durationSeconds:buffDurationSeconds(r)}));
-  return MOESustainedAttack.simulate({seconds:cfg.sustainMinutes*60,buffs,concentration:st.skillSim?.skills?.['集中力'],evaluate:active=>{
-    const current=active.length===rows.length&&initial?initial:prepared?.segment
+  const renew=prepared?.renew?(index,active)=>{
+    const updated=prepared.renew(index,active.map(i=>rows[i]));
+    if(!updated?.row)return updated;
+    const before=rows[index];
+    rows[index]=updated.row;
+    return {time:updated.time,changed:before.catalogNumeric!==updated.row.catalogNumeric&&
+      JSON.stringify(before.catalogNumeric?.values)!==JSON.stringify(updated.row.catalogNumeric?.values)};
+  }:null;
+  return MOESustainedAttack.simulate({seconds:cfg.sustainMinutes*60,buffs,concentration:st.skillSim?.skills?.['集中力'],renew,evaluate:(active,changed)=>{
+    const current=!changed&&active.length===rows.length&&initial?initial:prepared?.segment
       ? prepared.segment(active.map(i=>rows[i]))
       : optimizerComputeMetrics({...st,composite:active.map(i=>rows[i])},inputs,single);
     const d=current.attackDps;
@@ -12364,7 +12375,7 @@ function ensureOptimizerWorker() {
   }
 
   try {
-    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-catalog-20261222-buff3`);
+    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-20261227-catalog-plan1`);
   } catch (e) {
     optimizerWorker = null;
     const status = byId("optimizerStatus");

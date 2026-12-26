@@ -3,11 +3,11 @@
 (function(g) {
   'use strict';
   const sum=(a,b)=>a.map((x,i)=>x+b[i]);
-  function projection(raw,key,base,inputs,action,castSkill,castElement,swimFactor) {
+  function projection(raw,key,base,inputs,action,castSkill,castElement,swimFactor,castMagicWeight) {
     const percent=(name,reference)=> (raw[name]||0) + (raw[name+'Pct']||0)*reference/100;
     const weapon=raw.weapon || 0;
     const magic=percent('magic',Math.max(80,base.magic));
-    if (key==='castEffect')return (raw['skill:'+castSkill]||0)+(castSkill==='強化魔法'?magic*.3:0)+(raw[castElement]||0);
+    if (key==='castEffect')return (raw['skill:'+castSkill]||0)+magic*(castMagicWeight??(castSkill==='強化魔法'?.3:0))+(raw[castElement]||0);
     if (key==='speed' || key==='castMoveSpeed' || key==='swimSpeed') {
       const baseMove=percent('speed',Math.max(100,base.speed));
       const conversion=((raw.convMagicSpeedRate||0)*Math.max(80,base.magic)+(raw.convAvoidSpeedRate||0)*base.avoid)/100;
@@ -53,7 +53,7 @@
     const groups=new Map(),out=[];
     for (const e of options) {
       if (e.fixed || e.origin==='saved' || e.slot<3) {out.push(e);continue;}
-      const cls=JSON.stringify([e.gender,e.hard,e.item?.technicId||0,e.tokens,e.cost,
+      const cls=JSON.stringify([e.price,e.gender,e.hard,e.item?.technicId||0,e.tokens,e.cost,
         e.body.forced,e.body.ac && e.item?.requiredSkill,skillBudget?e.skillRequirements:null]);
       let front=groups.get(cls);
       if (!front) groups.set(cls,front=[]);
@@ -90,7 +90,9 @@
       fixed:technique.family==='physical' && technique.itemClass===0 && technique.definition?.fixed_branch_predicate};
     const offense=k=>['attack','attackDps','sustainedDps'].includes(k) || k==='damage' && !action?.magic && !action?.fixed;
     const offensive=goals.some(offense);
-    const dims=[...new Set([...goals,...(goals.includes('swimSpeed')?['swimBonus']:[]),...(s.dps?['delay','shortening','hit']:[]),
+    const prepPower=s.autoMagic&&units.some(u=>u.isSpell&&!u.indexes&&u.castRole==='self')&&
+      !s.petGoal&&goals.some(k=>['attack','attackDps','sustainedDps','hp','st','mp','ac','hit','avoid','damage','speed'].includes(k));
+    const dims=[...new Set([...goals,...(prepPower?['magic']:[]),...(goals.includes('swimSpeed')?['swimBonus']:[]),...(s.dps?['delay','shortening','hit']:[]),
       ...(offensive?['attack','magic','speed','convMagicRate','convSpeedRate','attackPct','dmgPct']:[]),
       ...(goals.includes('speed')?['magic','avoid','convMagicSpeedRate','convAvoidSpeedRate']:[]),
       ...(goals.includes('hit')||goals.includes('hitRate')?['magic','magicToHit']:[])])];
@@ -126,7 +128,7 @@
     const dpsWeight=objectives.filter(a=>dims[a.idx]==='attackDps'||dims[a.idx]==='sustainedDps')
       .reduce((total,a)=>total+a.factor,0);
     function vector(effects,cost=0) {
-      const a=dims.map(k=>projection(effects,k,baseline,inputs,action,s.castSkill,s.castElement,s.swimFactor));
+      const a=dims.map(k=>projection(effects,k,baseline,inputs,action,s.castSkill,s.castElement,s.swimFactor,s.castMagicWeight));
       if(petIdx>=0)a[petIdx]=100*Math.log1p((effects.petExp||0)/100);
       if (shortIdx!==-1) a[shortIdx]=Math.max(effects['shorten:全武器']||0,effects['shorten:'+skill]||0);
       if (slotIdx!==-1) a[slotIdx]=cost;
@@ -150,7 +152,7 @@
         e.tokens.push(...b.groups);
       }
       e.dpsMotion=s.dps && s.attackDps?.gearMotion && e.slot!=null ? attackDpsMotionProvider(e.row||e.item) : null;
-      e.useful=!!e.dpsMotion || !!e.grantees || e.total.some(v=>v!==0) || e.base.some(v=>v!==0) || e.weapon || e.slot===2 ||
+      e.useful=!!e.existing || !!e.dpsMotion || !!e.grantees || e.total.some(v=>v!==0) || e.base.some(v=>v!==0) || e.weapon || e.slot===2 ||
         (s.dps && e.rows?.some(row=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(row)));
       e.baseScore=objectives.reduce((sum,a)=>sum+e.total[a.idx]*a.factor,0);
       if(skillPlan) e.budgetSkills=e.rows ? skillPlan(st,s,[],[e]).entries.filter(r=>r.sources.length).map(r=>[r.skill,r.value])
@@ -247,8 +249,13 @@
     // Deterministic seed variation. All candidates enter the first passes.
     let randomState=20261221+lane*104729;
     const next=()=>((randomState=(Math.imul(randomState,1664525)+1013904223)>>>0)/4294967296);
-    function construct(seed,anchor=null) {
+    function construct(seed,anchor=null,limit=s.changeLimit) {
       const choices=seed<3 && !anchor ? body : reduce();
+      const unlocked=new Set();
+      if(limit!=null){
+        const start=seed===3?Math.max(0,slotOrder.findIndex(e=>e.i>=3)):seed;
+        for(let j=0;j<limit;j++)unlocked.add(slotOrder[(j+start)%slotOrder.length].i);
+      }
       const selected=fixedGear.slice(),chosen=[],groups=new Set(),hard=new Set(),taken=new Set(),identities=new Set();
       let slots=baseline.slots,pets=baseline.pets,gender=s.gender,at=initial.slice();
       const scale=[2,1,4,.5,10][seed%5], noise=seed<4?0:.04+(seed%6)*.047;
@@ -268,10 +275,17 @@
         if(apply)for(const [skill,min] of raised)levels.set(skill,min);
         return cost;
       }
+      let spent=0,changed=0;
       function room(e) {
         if (budgeted && skillTotal+skillCost(e)>skillFloor.cap+1e-8) return false;
         if (e.slot!=null) {
           if (selected[e.slot] || (gender && e.gender && gender!==e.gender)) return false;
+          if(s.goldLimit!=null && spent+e.price>s.goldLimit)return false;
+          if(limit!=null&&!e.existing){
+            if(changed>=limit)return false;
+            if(!anchor&&seed%3===0&&!unlocked.has(e.slot)&&
+                !(e.slot<3&&(s.dps||s.weapon))&&!e.grantees&&!s.castGear?.requires?.includes(e.grants))return false;
+          }
           if (e.hard.some(k=>hard.has(k))) return false;
           if (e.slot<2 && selected[1-e.slot] && (e.both || selected[1-e.slot].both)) return false;
           if (e.slot===2 && e.ammo && mainWeapon(selected)?.projectile!==e.ammo) return false;
@@ -279,6 +293,8 @@
           return true;
         }
         if (!g.MOECatalogCandidates.setupRequirementsMet(e,selected)) return false;
+        if(e.kind==='tech'&&e.castRole==='self'&&s.planCasts&&
+          (e.stopsActions&&chosen.some(b=>b.stopsActions)||e.stopsMagic&&chosen.some(b=>b.stopsActions&&b.isSpell)))return false;
         if (e.rows.some(r=>r.catalogInputs?.receivedEffect && +r.clientBuffDefinitionId===1490) &&
             mainWeapon(selected)?.projectile!=='gun') return false;
         return !taken.has(e) && (!e.identity || !identities.has(e.identity)) && pets+e.own<=s.maxPets;
@@ -289,6 +305,8 @@
         skillTotal+=skillCost(e,true);
         if (e.slot!=null) {
           selected[e.slot]=e;
+          spent+=e.price||0;
+          if(!e.existing)changed++;
           if (e.gender) gender=e.gender;
           for (const t of e.hard) hard.add(t);
         } else {
@@ -314,6 +332,12 @@
           let gain=merit(conflict?e.base:e.total,at,scale,seed%5===0?0:seed%5===3?2:1);
           if (e.grantees && seed%3!==0) for (const u of e.grantees)
             if (!taken.has(u) && !blocked(u)) gain+=Math.max(0,merit(u.total,at,scale));
+          // Include a power-boosting first cast on alternate seeds. Its actual
+          // contribution, including any expiry, is measured by the planner.
+          if(prepPower&&seed%3===1&&e.rows&&e.total[magicIdx]>0)
+            gain+=e.total[magicIdx]*.12;
+          if (s.goldLimit && e.price && gain>0 && seed%3!==0)
+            gain/=1+e.price/s.goldLimit*(seed%3===1?4:20);
           if (noise && gain>0) gain*=1+noise*(2*next()-1);
           gain-=cost*(seed%4===2 ? .9 : .002);
           if(budgeted && !required)gain/=1+skillCost(e)/Math.max(35,skillFloor.cap-skillTotal);
@@ -339,7 +363,13 @@
         for (const u of anchor.buffs) if (keep(u) && room(u) && (!reroll || !u.rows.some(r=>r.catalogInputs?.receivedEffect))) put(u);
         steps.rebuilds++;
       }
-      if (!mainWeapon(selected)) pick(weapons,!!s.weapon || s.dps || !!selected[2]);
+      // Preserve the starting loadout except for the most promising upgrades.
+      // Rotate the open slots across restarts so a weapon does not always win.
+      if(limit!=null){
+        for(const original of currentGear)if(original?.existing && !selected[original.slot] &&
+          !unlocked.has(original.slot) && room(original))put(original);
+      }
+      if (!mainWeapon(selected)&&!(limit!=null&&seed===3&&!s.dps&&!s.weapon))pick(weapons,!!s.weapon || s.dps || !!selected[2]);
       const main=mainWeapon(selected);
       if (main && motionPieces.length && !selected.some(e=>e?.dpsMotion) && !anchor) {
         const eligible=motionPieces.filter(e=>permitsMotion(e,main));
@@ -354,13 +384,15 @@
       if (seed>1) for (let i=order.length-1;i>0;i--) {
         const j=Math.floor(next()*(i+1));[order[i],order[j]]=[order[j],order[i]];
       }
-      const fill=limit=>{for(let j=0;j<limit;j++) if (!pick(extras)) break;};
+      const fill=count=>{for(let j=0;j<count;j++) if (!pick(extras)) break;};
       if (seed%3===0) fill(extras.length);
       if (seed%3===2) fill(Math.max(1,Math.floor(s.maxSlots/4)));
+      if(limit!=null)order.sort((a,b)=>Number(unlocked.has(b))-Number(unlocked.has(a)));
       for (const i of order) {
         if (!selected[i]) pick(choices[i]);
         if (seed%3===2) fill(1);
       }
+      if(limit!=null)for(const e of currentGear)if(e?.existing&&room(e))put(e);
       fill(extras.length);
       return {gear:selected,buffs:chosen};
     }
@@ -389,6 +421,24 @@
           } else gear[provider.slot]=provider;
         }
       }
+      if(s.changeLimit!=null||s.goldLimit!=null){
+        const revert=[],copy=gear.slice();
+        let used=0,change=0;
+        copy.forEach((e,i)=>{
+          if(e?.existing || !e&&!s.originalGear[i])return;
+          change++;used+=e?.price||0;
+          if(!locked.has(i))revert.push({i,score:(e?.baseScore||0)-(currentGear[i]?.baseScore||0)});
+        });
+        for(const {i} of revert.sort((a,b)=>a.score-b.score)){
+          const overCount=s.changeLimit!=null&&change>s.changeLimit, overCost=s.goldLimit!=null&&used>s.goldLimit;
+          if(!overCount&&!overCost) break;
+          if(!overCount&&!copy[i]?.price)continue;
+          used-=copy[i]?.price||0;
+          copy[i]=currentGear[i];
+          if(copy[i]?.existing||!s.originalGear[i])change--;
+        }
+        gear=copy;
+      }
       const r=evaluate(gear,buffs);
       consider(r);
       if (!r?.suppressed.length) return;
@@ -397,9 +447,39 @@
       if (nextBuffs.length!==buffs.length) consider(evaluate(gear,nextBuffs));
     }
     const currentGear=pool.map((list,i)=>locked.get(i) || list.find(e=>e.origin==='saved' && st.equipment[e.index]?.enabled) || null);
+    const slotOrder=s.changeLimit!=null?body.map((list,i)=>{
+      const old=currentGear[i]?.total || zero;
+      let score=0;
+      for(const e of list)if(!e.existing)score=Math.max(score,merit(e.total.map((v,k)=>v-old[k]),initial,2));
+      return {i,score};
+    }).sort((a,b)=>b.score-a.score):[];
     const currentBuffs=units.filter(u=>u.fixed || u.indexes?.some(i=>st.composite[i]?.enabled));
     // Retain a legal current build. Do not let its neighborhood consume the
     // whole budget before the first catalog-wide equipment + Buff proposal.
+    if(s.limited){
+      attempt(currentGear,fixed);
+      if(!timeUp())attempt(currentGear,currentBuffs);
+      if(s.changeLimit>0&&!timeUp()){
+        const top=construct(1);
+        attempt(top.gear,top.buffs);
+        // Also seed the smaller update sizes. A legal ranged weapon and
+        // ammunition may have to enter together, leaving some sizes empty.
+        for(let n=0;n<s.changeLimit&&!timeUp();n++){
+          const prefix=construct(0,null,n);
+          attempt(prefix.gear,prefix.buffs);
+          if(n>0&&!timeUp()){
+            // A weapon with unmet skill requirements can have a large paper
+            // gain and no actual damage. Try non-weapon updates independently.
+            const other=construct(3,null,n);
+            attempt(other.gear,other.buffs);
+          }
+        }
+        if(!timeUp()&&s.changeLimit<pool.length){
+          const unrestricted=construct(0,null,null);
+          evaluate(unrestricted.gear,unrestricted.buffs,true);
+        }
+      }
+    }
     for (let seed=0;seed<10 && !timeUp();seed++) {
       const p=construct(seed+lane*17);attempt(p.gear,p.buffs);
       if (!seed) attempt(currentGear,currentBuffs);

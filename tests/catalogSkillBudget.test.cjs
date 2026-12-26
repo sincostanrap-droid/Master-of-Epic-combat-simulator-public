@@ -258,5 +258,97 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  assert.equal(swap.results[0].gear.length,0);
  assert.equal(swap.results[0].buffs[0].keepSetupGear,false);
  assert.deepEqual(Array.from(swap.results[0].buffs[0].setupGear,e=>e.name).sort(),names[1].slice().sort());
+ // Use the actual worker and catalog, excluding unrelated rules so this
+ // exercises both orders and the swap without relying on search luck.
+ {
+  const sim=ctx.MOECatalogSearch;
+  const st=vm.runInContext('DEFAULT_STATE()',ctx);
+  Object.assign(st.skillSim.skills,{'強化魔法':100,'魔法熟練':100,'自然調和':100,'精神力':100});
+  const row=(name,enabled,magic)=>({...ctx.defaultEquipmentCandidate('防具: 頭',enabled),name,enabled,magic});
+  st.equipment=[row('battle',true,0),row('cast',false,50)];
+  st.composite=[{name:'active',flatMagic:10,fixed:true,enabled:true,slot:true,durationSeconds:800}];
+  const inputs={...stats,targetAC:80,targetEvasion:120,attackType:'attack'};
+  const only=(...ids)=>({equipment:'registered',food:'none',tech:'own',pets:'none',autoMagic:true,swapGear:true,
+    budget:2,objectives:['attack'],changeLimit:0,
+    excluded:rules.filter(r=>!ids.includes(r.id)).map(r=>'rule:'+r.id),
+    pins:ids.map(id=>({key:'rule:'+id,name:id}))});
+  const search=settings=>sim.search({state:st,inputs,settings});
+  const params=only('reviewed-manual-904','vigor');
+  const frozen=JSON.stringify(st);
+  const best=(await search(params)).results[0];
+  const self=r=>r.buffs.filter(u=>u.step);
+  const [blessing,vigor]=self(best);
+  assert.equal(blessing.rows[0].catalogRuleId,'reviewed-manual-904');
+  assert.equal(vigor.rows[0].catalogRuleId,'vigor');
+  assert.equal(blessing.basis.magic,110);
+  assert.ok(Math.abs(vigor.basis.magic-186.08571434)<.00002);
+  assert.ok(Math.abs(vigor.rows[0].flatAttack-23.69964218)<.00002);
+  assert.equal(vigor.swap[0].name,'cast');
+  assert.equal(vigor.swap[0].back,'battle');
+  assert.equal(best.changes.length,0);
+  assert.equal(JSON.stringify(st),frozen);
+  const manual=(await search({...params,autoMagic:false,ownMagic:75})).results[0];
+  assert.equal(self(manual).find(u=>u.rows[0].catalogRuleId==='vigor').basis.magic,75);
+  const reversed=(await search({...params,castGap:25})).results[0];
+  assert.equal(self(reversed)[0].rows[0].catalogRuleId,'vigor');
+  assert.equal(self(reversed)[0].basis.magic,160);
+  assert.equal(self(reversed)[0].timed[0],self(reversed)[0].rows[0].durationSeconds-25);
+  st.equipment[1].optimizerExcluded=true;
+  const noSwap=(await search(params)).results[0];
+  assert.equal(self(noSwap)[1].swap.length,0);
+  assert.ok(noSwap.stats.attack<best.stats.attack);
+  load('src/ui/catalogOptimizer.js');
+  const exported=ctx.MOECatalogOptimizerConfig.resultConfig({state:st,inputs,settings:params},best);
+  const round=ctx.computeMetrics(exported.state,exported.inputs);
+  assert.equal(round.atk,best.stats.attack);
+  assert.equal(round.stats.magic,best.stats.magic);
+  assert.equal(exported.state.equipment[1].enabled,false);
+  assert.equal(exported.state.composite.at(-1).catalogInputs.magic,vigor.basis.magic);
+  assert.equal(st.composite.length,1);
+  st.composite=[];st.equipment=[];
+  const warrior=rules.find(r=>r.wikiRow?.internalId===8002);
+  st.composite=[{name:warrior.name,catalogRuleId:warrior.id,clientBuffDefinitionId:'8002',enabled:true,flatAttack:1}];
+  const allowed=(await search({...params,strictActivation:true})).results[0];
+  assert.ok(allowed.buffs.some(u=>u.rows[0].catalogRuleId==='vigor'));
+  assert.ok(!allowed.buffs.some(u=>u.rows[0].catalogRuleId===warrior.id));
+  st.composite=[];
+  const buy={...only('senki-kaihou'),equipment:'all',goldLimit:50000,priceList:'仙人の道衣 50000'};
+  const senki=(await search(buy)).results[0],step=senki.buffs[0];
+  assert.equal(senki.cost,50000);
+  assert.equal(senki.gear.length,0);
+  assert.equal(senki.extra[0].name,'仙人の道衣');
+  assert.equal(step.swap[0].name,'仙人の道衣');
+  assert.equal(step.rows[0].catalogNumeric.activationSkill.value,120);
+  assert.equal(step.rows[0].catalogNumeric.activationSkill.bonus,20);
+  assert.ok(Math.abs(step.rows[0].flatAttack-24.9)<1e-5);
+  assert.ok(step.setupAssumed);
+  await assert.rejects(search({...buy,goldLimit:49999}),/固定|発動/);
+  await assert.rejects(search({...buy,strictActivation:true}),/固定|発動/);
+  await assert.rejects(search({...buy,excluded:[...buy.excluded,'item:official-defense-20303']}),/固定|発動/);
+  const strict=(await search({...buy,strictActivation:true,changeLimit:1})).results[0];
+  assert.equal(strict.gear[0].row.name,'仙人の道衣');
+  assert.equal(strict.cost,50000,'one purchase across both sets');
+  assert.equal(strict.buffs[0].setupAssumed,false);
+  const catalog=availability=>c.equipmentPool(st,sim.settingsFor({availability,autoMagic:true,tech:'none',
+    priceList:'282 1\n283 2\n543 3\n1189 0\n20303 5',goldLimit:10},st,inputs),{},()=>{}).pool.flat();
+  const ids=route=>[...new Set(catalog(route).map(e=>e.item.officialId))].sort();
+  assert.deepEqual(ids('craft'),[282,283]);
+  assert.deepEqual(ids('drop'),[282,543]);
+  assert.deepEqual(ids('either'),[282,283,543]);
+  assert.deepEqual(ids(''),[20303,282,283,543],'unlisted items are allowed, NPC-only items are not');
+  const paid={equipment:'all',tech:'none',food:'none',pets:'none',changeLimit:1,priceList:'18127 50000\n18021 30000',
+    objectives:['attack'],budget:1};
+  const cheap=await search({...paid,goldLimit:30000});
+  assert.equal(cheap.results[0].cost,30000);assert.equal(cheap.results[0].changes.length,1);
+  assert.equal(cheap.counts.equipment,1,'unknown prices cannot enter for free');
+  const high=(await search({...paid,goldLimit:50000})).results[0];
+  assert.equal(high.cost,50000);assert.ok(high.stats.attack>cheap.results[0].stats.attack);
+  assert.equal((await search({...paid,goldLimit:0})).counts.equipment,0);
+  await assert.rejects(search({...paid,goldLimit:30,priceList:'18127 10\n18127 20'}),/価格/);
+  assert.ok(c.actionRestriction(11228,{world:1}));
+  assert.ok(c.actionRestriction(14579,{offense:true,techniqueAction:true}));
+  assert.ok(c.actionRestriction(13051,{offense:true,magicAction:true}));
+  assert.equal(c.actionRestriction(13051,{offense:true,magicAction:false}),'');
+ }
  console.log('skill budget: real fog technique, mastery, shared thresholds, base cast value, external effects and worker ranking');
 })().catch(e=>{console.error(e);process.exitCode=1});

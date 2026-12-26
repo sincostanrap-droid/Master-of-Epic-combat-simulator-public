@@ -17,7 +17,7 @@ importScripts(
   "../calc/damagePrediction.js?v=20261008-attack-special-2",
   "../domain/petParty.js?v=20261103-pet-party",
   "../domain/attackDpsState.js?v=20261222-buff3",
-  "../calc/sustainedAttack.js?v=20261118",
+  "../calc/sustainedAttack.js?v=20261227-catalog-plan1",
   "../domain/catalogData.js?v=20261201",
   "../domain/catalogSearch.js?v=20261009-weapon-procs",
   "../data/generated/masteries.generated.js?v=20261008-effect-calculation",
@@ -47,7 +47,7 @@ importScripts(
   "../calc/techniqueDamage.js?v=20261211",
   "../calc/clientPhysicalBuildBuffReference.js?v=20261011-catalog-engine",
   "../calc/combatCatalogEngine.js?v=20261020-raid",
-  "../main.js?v=20261222-buff3",
+  "../main.js?v=20261227-catalog-plan1",
   "../calc/core.js?v=20261222-buff3",
   "./core.js?v=20261118-registered-search"
 );

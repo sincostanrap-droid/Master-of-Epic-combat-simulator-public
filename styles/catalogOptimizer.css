@@ -114,6 +114,26 @@
 #catalogOptimizer #coImportStatus.coError {color:#953d2f}
 #catalogOptimizer .coPolicyActions .coPin {background:var(--co-tint)}
 #catalogOptimizer .coHelp {padding:11px 16px}
+#catalogOptimizer #coPriceList {
+  resize:vertical; min-width:0; width:100%; border:1px solid #c6d4e4; border-radius:7px;
+  padding:7px; color:var(--co-ink); font:inherit; font-weight:400; line-height:1.6;
+}
+#catalogOptimizer .coReview {padding:12px 16px;overflow-wrap:anywhere}
+#catalogOptimizer .coReview summary {font-size:14px}
+#catalogOptimizer .coReview details details summary {font-size:12px}
+#catalogOptimizer .coReview ol,#catalogOptimizer .coReview ul {margin:8px 0;padding-left:1.6em}
+#catalogOptimizer .coReview li {padding:4px 0;font-size:13px}
+#catalogOptimizer .coReview small {display:block;color:var(--co-soft);font-size:12px}
+#catalogOptimizer .coReview h4 {margin:12px 0 0;font-size:13px}
+#catalogOptimizer .coSwap {margin:6px 0;padding:6px 9px;border-radius:6px;background:var(--co-tint);font-size:12px}
+#catalogOptimizer .coReview table {table-layout:fixed;width:100%;min-width:0;margin:10px 0 0;border-collapse:collapse}
+#catalogOptimizer .coReview :is(th,td) {
+  font-size:12px;text-align:right;border:0;border-bottom:1px solid var(--co-line);
+  padding:6px 4px;white-space:normal;vertical-align:top;font-variant-numeric:tabular-nums;
+}
+#catalogOptimizer .coReview :is(th,td):first-child {width:45%;text-align:left}
+#catalogOptimizer .coReview :is(th,td):last-child {width:23%}
+#catalogOptimizer .coBattle {background:var(--co-tint);padding:8px 10px;border-radius:7px;font-size:12px}
 @media(max-width:1070px) {
   #catalogOptimizer .coLists {grid-template-columns:minmax(0,1fr)}
 }

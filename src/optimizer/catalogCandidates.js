@@ -76,7 +76,7 @@
     return supportAvailable(rule)?'external':'self';
   }
   function isOwn(s,rule){
-    return !otherOnly(rule) && (s.tech==='own' || s.tech==='mixed' && !supportAvailable(rule));
+    return !otherOnly(rule) && (s.tech==='own' || (s.tech==='mixed'||s.strictActivation) && !supportAvailable(rule));
   }
   const npcEquipmentIds=new Set([
     548,557,558,559,589,927,928,931,933,1087,1088,1090,1091,1185,1186,1187,
@@ -100,12 +100,130 @@
     14288,14289,14290,14291,14294,14295,15070,15327,16564,17305,17306,17307,17310,17312,17313,17314,
     17315,17316,17317,17318,17319,17320,17321,20543,22860,22861,22866,23172,
   ]);
-  const ammoItemIds=new Map([["wiki-ammo-arrow-8",1189],["wiki-ammo-arrow-19",5119],["wiki-ammo-bullet-4",1489],["wiki-ammo-bullet-5",1490]]);
+  const supplementalIds=new Map([
+    ["wiki-shrine-knight-helm",23024],
+    ["wiki-shrine-knight-armor",23025],
+    ["wiki-shrine-knight-armguards",23027],
+    ["wiki-shrine-knight-greaves",23026],
+    ["wiki-shrine-knight-caliga",23028],
+    ["wiki-shrine-knight-shoulderguards",23029],
+    ["wiki-shrine-knight-legguards",23030],
+    ["official-weapon-campaign-20261013-jugi",23520],
+    ["wiki-ammo-arrow-1",1285],
+    ["wiki-ammo-arrow-2",1394],
+    ["wiki-ammo-arrow-3",4678],
+    ["wiki-ammo-arrow-4",1407],
+    ["wiki-ammo-arrow-5",1406],
+    ["wiki-ammo-arrow-6",8935],
+    ["wiki-ammo-arrow-7",1408],
+    ["wiki-ammo-arrow-8",1189],
+    ["wiki-ammo-arrow-9",1405],
+    ["wiki-ammo-arrow-10",1399],
+    ["wiki-ammo-arrow-11",1404],
+    ["wiki-ammo-arrow-12",1396],
+    ["wiki-ammo-arrow-13",5382],
+    ["wiki-ammo-arrow-14",10987],
+    ["wiki-ammo-arrow-15",1403],
+    ["wiki-ammo-arrow-16",1402],
+    ["wiki-ammo-arrow-17",8936],
+    ["wiki-ammo-arrow-18",4863],
+    ["wiki-ammo-arrow-19",5119],
+    ["wiki-ammo-arrow-20",22309],
+    ["wiki-ammo-bullet-1",1487],
+    ["wiki-ammo-bullet-2",4083],
+    ["wiki-ammo-bullet-3",8691],
+    ["wiki-ammo-bullet-4",1489],
+    ["wiki-ammo-bullet-5",1490],
+    ["wiki-ammo-bullet-6",1488],
+    ["wiki-ammo-bullet-7",22648],
+    ["wiki-ammo-bullet-8",10986],
+    ["wiki-ammo-bullet-9",22310],
+    ["wiki-ammo-bullet-10",4862],
+    ["wiki-ammo-metal-arrow-2",1397],
+    ["wiki-ammo-metal-arrow-3",1393],
+    ["wiki-ammo-metal-arrow-4",1401],
+    ["wiki-ammo-metal-arrow-5",1400],
+    ["wiki-ammo-metal-arrow-6",1398],
+    ["wiki-ammo-metal-arrow-7",5381],
+    ["wiki-ammo-metal-arrow-8",1395]
+  ]);
+  const produced=expandIds(
+    '282-287,289-290,292-297,299-300,302-307,309-310,312-317,319-320,322-327,329-330,332-337,339-340,342-347,349-350,352-357,359-360,362-367,369-370,372-377,379-380,382-387,389-390,392-397' + ',' +
+    '399-400,402-407,409-410,412-417,419-420,422-427,429-430,432-437,439-440,442-447,449-450,452-457,459-460,462-467,469-470,472-477,479-480,482-487,489-490,492-497,499-501,506-507,512-513' + ',' +
+    '518-519,524-525,530-531,536-537,542,566,571-572,577-578,583,590-595,601-602,605,607-612,614-615,617-622,624-625,627-632,634-635,637-643,645,648-652,663-667,674-676' + ',' +
+    '683-687,690-692,707-708,711-713,721-762,770-783,789-818,824-833,841-882,890-903,1050-1051,1054-1055,1070-1071,1073-1075,1077,1081-1082,1123,1393-1408,1488,1794,1797,1800,2027' + ',' +
+    '2463,2470,2475,2543-2544,2888,2890-2891,2906-2907,2909-2919,2922-2923,2929,2935-2936,2938,2953,2976-2977,2994-3014,3016-3021,3074-3113,3188,3191,3245-3252,3910-3922,3932-3951,3966-3970' + ',' +
+    '4068-4076,4083-4087,4100-4102,4105,4126-4135,4583-4585,4590,4641,4649-4664,4669,4777,4793,4856,4870,4872,4918-4919,4924,5019-5034,5103,5117-5118,5195-5196,5287-5291,5381-5382' + ',' +
+    '5389-5393,5990-5994,6732-6742,6784,6792-6793,6806,6966-6968,6986-6993,6996,7006-7014,7016-7024,7026-7034,7052-7055,7058-7060,7063-7066,7069-7071,7085-7086,7089,7109,7119-7126,7130-7131,7133-7140,7150-7151' + ',' +
+    '7156-7163,7218,7222-7226,7230-7232,7284-7310,7312-7339,7346-7405,7416-7424,7426,7428,7430,7526,7544,7552,7598-7599,7707-7708,7712,7757-7763,7765,7784-7833,7843,7852-7863,7865-7870' + ',' +
+    '7892-7897,7921-7936,7938-7939,7949-7953,7962,7966,8098-8104,8132,8171,8175-8176,8233,8262-8263,8285,8332,8490-8503,8580,8673-8674,8680-8681,8691,8693-8773,8786,8817-8840,8842' + ',' +
+    '8897,8901-8903,8925,8927-8930,8935-8936,8958,8980,8984,9032,9034-9035,9038-9040,9043-9057,9096-9103,9115,9186-9212,9352-9353,9356-9390,9399-9406,9484-9486,9519,9522,9605,9633-9640' + ',' +
+    '9651-9658,10090,10102-10103,10175,10274-10277,10283,10287-10288,10302-10303,10330-10331,10540-10541,10545,10549,10559,10831-10834,10841,10956-10987,11047-11049,11071-11075,11295-11298,11304-11305,11314,11316,11559-11565' + ',' +
+    '11669,11712,11720,11729,11731,11775-11778,12212-12213,12215-12222,12245,12438-12445,12559-12563,12605-12625,12630-12634,12731,12823,12901,12918-12924,12929,13147-13149,13152-13158,13160-13171,13174-13185,13187-13189' + ',' +
+    '13192-13201,13203-13209,13211-13222,13225-13236,13238-13244,13247,13254,13260,13318-13320,13446,13468,13478-13479,13718-13719,13725,14005,14007-14008,14010,14034,14467,14690-14693,14716,14845,15021-15022' + ',' +
+    '15031,15082-15083,15165-15166,15186-15187,15210,15236,15241-15244,15258,15487,15490-15491,15496-15501,15528-15530,15539-15540,15548,15574,15585-15592,15594-15595,15657-15658,15726-15727,15739,16101-16103,16177,16269-16270' + ',' +
+    '16716-16717,17089,17092-17093,17133-17142,17162-17163,17590,17604-17611,17992,18136-18137,18271,18304-18305,18355,18412,18417,18583,18597,18734,18876,18988-18990,19060,19096,19198-19206,19208-19210' + ',' +
+    '19296,19397-19398,19674,19678,19728,19875,20183,20372,20467-20468,20569,20572,20625,20649-20650,20661-20664,20827,20836,20943,21058,21069-21071,21129-21137,21173,21189,21226-21227' + ',' +
+    '21471,22016,22038,22156,22248,22301-22310,22312-22313,22383,22958,22980-22981,23071,23101,23182,23285-23286,23376-23377,23462-23463,23493');
+  const dropped=expandIds(
+    '282,284,292,302,312,327,342,352,372,382,402,412,422,432,442,452,462,501,507,513,519,525,537' + ',' +
+    '543-547,552,554-555,560,565-566,572,578,585,587-589,592,595,602,607,627,642,646-652,674-676,685-687,690-692,708,712,789-793,841-847' + ',' +
+    '904-910,1004,1010,1032-1035,1043-1044,1047,1049-1051,1054-1055,1083-1086,1129,1180,1206,1211,1213,1215-1224,1234-1243,1247-1256,1258-1265,1282-1283,1292-1300,1394,1399,1402-1403' + ',' +
+    '1405-1408,1523,1525,1794,1797,1799,2027,2095-2098,2543-2544,2546,2803-2807,2809-2810,2875,2911,2918,2922-2923,2942,2947,2953-2954,2962-2965,2973-2974,2976-2977,2984' + ',' +
+    '2986,2992,2994-2999,3008-3011,3074,3090,3098,3106,3245-3248,3383,3450-3453,3562-3563,3818,3821,3910-3922,3989,4059,4065-4067,4069,4078-4079,4095,4106,4615' + ',' +
+    '4620,4678,4705,4736-4738,4768,4770-4772,4778-4792,4821,4823,4825-4828,4830,4836,4840,4851-4852,4868-4870,4880-4881,4891,4900,4915,4920,4929,4959-4964,5046' + ',' +
+    '5098-5101,5116-5117,5171-5176,5198-5202,5292-5296,5907,6793,7015,7025,7056-7057,7061-7062,7067-7068,7072-7073,7080-7082,7085-7086,7093-7094,7135-7136,7171,7228,7694,7834-7835,7847,7929' + ',' +
+    '8030,8032-8041,8056,8129,8156-8157,8167,8348,8559,8662,8787-8788,8817,8970-8973,9001,9105,9144,9146,9154-9156,9170-9176,9179,9285-9286,9288,9295,9397' + ',' +
+    '9457,9512,9514,9603,9641-9642,9647,10096,10098-10101,10152-10154,10172,10300-10301,10316,10352,10535-10539,10543,10550,10560,10573,10734-10735,10737,10827-10830,10836,10849-10850' + ',' +
+    '10855,11014,11288,11299,11365,11369-11370,11439-11440,11454,11514,11599,11726-11727,11731,11779,11819,11821,11823-11827,11854-11859,11864,11937-11939,11989,12238,12451,12509-12512' + ',' +
+    '12600-12601,12629,12717-12721,12774,12895,12904,12925,12927-12928,12930-12931,12935-12936,13096,13138,13285,13411,13523-13524,14013-14018,14064-14065,14405,14414,14632,14706,14708,14710' + ',' +
+    '14735-14742,14754,14759-14763,15018,15101-15103,15212-15214,15236,15245,15280,15433,15441,15613-15616,15673,15717,15775,15787,15789,15814,15840,15947,15958,16032,16037' + ',' +
+    '16057,16063-16068,16270,16279,16609,16629,16725,16750,16771,16793,16795,17081-17084,17086,17194,17281,17285,17328,17583,17593,17686,17700,17778,18136-18137' + ',' +
+    '18176,18305-18307,18609,18611,18644,18696-18697,18725,18919,18942,18944-18946,18949,18954,19013,19056,19064,19381,19564,19566,19577,19714,19797,19811,19859' + ',' +
+    '20062,20265,20268,20353,20617,21028,21202,21206,21224,21244,21255,21353,21364,21407,21787-21789,22016,22043,22073,22258,22441,22839,22867,23222');
+  function expandIds(text){
+    const values=new Set();
+    for(const token of text.split(',')){
+      const [first,last=first]=token.split('-').map(Number);
+      for(let i=first;i<=last;i++)values.add(i);
+    }
+    return values;
+  }
+  // A positive recipe or drop record identifies a possible source only.
+  // Unlisted items remain eligible with the unrestricted selector.
+  function itemNumber(item){return Number(item.officialId)||supplementalIds.get(idOf(item));}
+  function route(item){
+    const id=itemNumber(item);
+    return (produced.has(id)?1:0)|(dropped.has(id)?2:0);
+  }
+  function priceBook(s){
+    const prices=new Map();
+    if(s.goldLimit==null)return prices;
+    const identifiers=new Map(), names=new Map();
+    const norm=t=>String(t).normalize('NFKC').replace(/\s/g,'').toLowerCase();
+    for(const i of items){
+      const id=idOf(i),n=itemNumber(i),k=norm(i.name);
+      identifiers.set(id,id);
+      if(n)identifiers.set(String(n),id);
+      names.set(k,names.has(k)?null:id);
+    }
+    for(const [i,line] of String(s.priceList||'').split(/\r?\n/).entries()){
+      const t=line.trim();
+      if(!t||t.startsWith('#'))continue;
+      const m=t.match(/^(.+?)(?:\t+|[,，]| +)\s*(\d+(?:,\d{3})*)$/);
+      const key=m?.[1].trim(), id=m && (identifiers.get(key)||names.get(norm(key)));
+      const price=m?Number(m[2].replace(/,/g,'')):NaN;
+      if(!id||!Number.isSafeInteger(price)||price<0)throw Error('価格表 '+(i+1)+'行目：装備IDまたは一意な装備名と金額を指定してください。');
+      if(prices.has(id)&&prices.get(id)!==price)throw Error('価格表 '+(i+1)+'行目：同じ装備に異なる価格があります。');
+      prices.set(id,price);
+    }
+    return prices;
+  }
   function restricted(item){
     const id=Number(item?.officialId||String(item?.catalogId||'').match(/^official-\w+-(\d+)$/)?.[1]);
     // User-confirmed unavailable; keep normal catalog data intact.
     if(id===8161||item?.catalogPreviewOnly===true)return true;
-    if(npcEquipmentIds.has(id)||npcEquipmentIds.has(ammoItemIds.get(item?.catalogId)))return true;
+    if(npcEquipmentIds.has(id)||npcEquipmentIds.has(supplementalIds.get(item?.catalogId)))return true;
     if((id>=18335&&id<=18347)||(id>=21820&&id<=21824)||(id>=21853&&id<=22014))return true;
     const text=((item?.name||'')+' '+(item?.info||item?.description||'')).normalize('NFKC').replace(/\s/g,'');
     return !!item?.npcOnly || /フューチャーノア|青の廟堂内でのみ|NPC専用|NPC用装備|モンスター専用|プレイヤー装備不可|^▲/i.test(text);
@@ -404,6 +522,11 @@
       take(add(normalize(attack.name)));
     }
     function withCastGear(u){
+      if(u?.actualSetup){
+        for(const e of u.actualSetup)
+          shared.push(...gate(loadoutRequirements(e.skillRequirements,e.slot,false),e.name+'（発動時）'));
+        return;
+      }
       if(!u?.setupGear?.length) return;
       const choices=u.setupSetSlots?.length?u.setupSetSlots.map(slot=>u.setupGear.filter(item=>item.slot===slot)):[u.setupGear];
       for(const options of choices)if(options.length)
@@ -412,8 +535,9 @@
     if(s.castPlanRule?.wikiRow) {
       const rule=s.castPlanRule;
       shared.push(...gate(rule.wikiRow.requirements||[],rule.name));
-      if(s.castGear?.setupGear)withCastGear(s.castGear);
-      else take(add(normalize(rule.name)));
+      if(s.castGear?.setupGear){
+        if(!s.castGear.requires||!setupRequirementsMet(s.castGear,gear))withCastGear(s.castGear);
+      }else take(add(normalize(rule.name)));
     }
     for(const e of gear)if(e?.skillRequirements?.length)shared.push(...gate(loadoutRequirements(e.skillRequirements,e.slot,countArmorClass),e.name));
     for(const u of units){
@@ -425,7 +549,7 @@
           externalNames.add(row.name);continue;
         }
         if(!wiki?.requirements?.length){unknown.add(row.name);continue;}
-        shared.push(...gate(wiki.requirements,row.name));
+        if(wiki.internalId!==14487)shared.push(...gate(wiki.requirements,row.name));
         if (!equipmentGrant(wiki,wiki.internalId || +row.clientBuffDefinitionId)) take(add(normalize(wiki.name)));
         if((+row.clientBuffDefinitionId||wiki.internalId)===2429)
           shared.push({skill:'生命力',min:70,source:row.name});
@@ -476,6 +600,11 @@
     const pins=new Set((s.pins||[]).map(p=>p.key));
     const fixedIds=new Set(Object.keys(policy).filter(k=>policy[k]==='fixed'));
     const enforce = s.equipment === 'all';
+    const prices=priceBook(s);
+    const allowance=({craft:1,drop:2,either:3})[s.availability]||0;
+    const original=slots.map(slot=>saved.findIndex(e=>e.enabled && e.slot===slot && equipmentCandidateHasData(e)));
+    const staging=slots.map(()=>[]);
+    s.originalGear=original.map(i=>i<0?null:{name:saved[i].name,index:i});
     for (const row of saved) if (row.optimizerExcluded && row.catalogId) excluded.add(String(row.catalogId));
     function add(row,item,slot,origin,index,lock) {
       const i=slots.indexOf(slot), id=String(row?.catalogId || (item && idOf(item)) || '');
@@ -488,13 +617,17 @@
       if (restricted(item)||restricted(row)) return reject('特殊用途の装備です。');
       if (i<0) return reject('不明な部位です。');
       if (row?.optimizerExcluded || excluded.has(id) || (enforce && policy[id]==='excluded') || banned.has(key) || (id && banned.has('item:'+id))) return reject('除外指定があります。');
+      if(!row&&allowance&&!(route(item)&allowance))return reject('入手経路の条件外です。');
+      if(!row&&s.goldLimit!=null&&(!prices.has(id)||prices.get(id)>s.goldLimit))
+        return reject(prices.has(id)?'購入予算を超えます。':'価格表にない装備です。');
       if (item && s.gender && item.equipGender && item.equipGender!=='ALL' && item.equipGender!==s.gender) return reject('性別条件を確認してください。');
       const req = loadoutRequirements(row ? (row.weaponReq?.some(r=>r.required) ? row.weaponReq : row.armorRequirements) : item.requirements || item.weaponReq,slot,countArmorClass);
       if (s.requireSkills && !skillOK(req,skills)) return reject('スキルが不足しています。');
       const isWeapon = i<2 && (row ? weaponRowHasCalcData(row) : item.category==='weapon');
       const weaponSkills = !isWeapon ? [] : row ? optimizerWeaponSkillNames(row) :
         (item.weaponReq || []).map(r=>r.name).filter(n=>OPTIMIZER_MAIN_WEAPON_SKILLS.includes(n));
-      if (s.weapon && isWeapon && !weaponSkills.includes(s.weapon)) return reject('武器種が一致しません。');
+      const setupOnly=s.weapon && isWeapon && !weaponSkills.includes(s.weapon);
+      if(setupOnly && (fixed||!s.planCasts))return reject('武器種が一致しません。');
       const cached = row;
       const weaponInfo = row || item;
       const hint = row ? equipmentHint(row,s) : (s.world===1 && s.movementGoal || MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId))
@@ -517,6 +650,7 @@
       // catalog index immutable across searches with different objectives.
       const entry = {key,alias,id,slot:i,origin,index,fixed:!!fixed,body:base,bonuses:hint.bonus?[{...hint.bonus}]:[],hard:hint.hard,
         row:cached, item, name:row?.name||item?.name, weapon:isWeapon, weaponSkills, skillRequirements:req,
+        price:row?0:prices.get(id)||0, existing:row&&original[i]===index, route:item?route(item):0,
         grants:row ? equipmentEffectId(row) : +item.technicId||0,
         both:isWeapon && (row ? optimizerWeaponUsesBothHands(row) : weaponSkills.includes('弓') || /2HAND|両手/i.test(item.weaponHand || item.equip || '')),
         projectile:isWeapon ? projectileWeaponKind(weaponInfo) : '',
@@ -537,6 +671,9 @@
         entry.bonuses=[{...b,groups:[...b.groups,'pet-owner:'+group],effects:{...b.effects,petExp:boost.petExp[0]*100}}];
       }
       if (origin==='saved' && id) registered.add(i+':'+id);
+      if(s.planCasts)staging[i].push(entry);
+      if(setupOnly)return;
+      if(s.changeLimit===0 && !entry.existing)return reject('変更可能な部位数が0です。');
       pool[i].push(entry);
     }
     saved.forEach((r,index)=>{
@@ -567,7 +704,9 @@
       else if (s.equipment==='current') pool[i]=[];
     }
     if (s.weapon && !pool.slice(0,2).flat().some(e=>e.weaponSkills.includes(s.weapon))) throw Error(s.weapon+' の武器候補がありません。武器種・スキル・固定指定を確認してください。');
-    return {pool,locked};
+    for(const [i,entry] of locked)staging[i]=[entry];
+    if(s.equipment==='current')for(let i=0;i<slots.length;i++)if(!locked.has(i))staging[i]=[];
+    return {pool,locked,staging};
   }
   function buffKind(row) {
     if (petId(row)) return 'pets';
@@ -619,7 +758,14 @@
   // Reviewed self-effects that were not classified as player-targeted by
   // the general importer. Never admit every row with an unknown recipient.
   const reviewedSelf=new Set([83,1633,1570,14487,9509,13605,1632,347]);
+  const preOnly=new Set([6660,7472,8370,9008,9704,10042,12206,11775,11228,11263,12332,12447]);
+  const specialConditions=new Map([[2429,'レゾナンス フォース'],[1570,'ドワーヴン ライフルの発動'],
+    [347,'投てき武器'],[399,'ドワーヴン キャノン'],[12835,'ダークマター']]);
   function actionRestriction(id,s) {
+    if (s.world===1 && preOnly.has(id)) return 'War Ageでは無効です。';
+    if (id===14579 && s.techniqueAction && s.offense) return '全力疾走中はテクニックを使用できません。';
+    if(id===396&&(s.movementGoal||s.objectives?.includes('speed')||s.conditions?.some(c=>c.key==='speed')))
+      return '伏せ撃ち中は移動できません。';
     if ((id===379 || id===11603 || id===1632) && s.offense)
       return '行動で解除されるか、攻撃できない状態です。';
     if (id===1546 && s.techniqueAction && s.offense)
@@ -634,11 +780,18 @@
     const id=wiki?.internalId || +row.clientBuffDefinitionId;
     const grant=equipmentGrant(wiki,id);
     const outside=!s.forCastMeasure && recipientRole(s,rule,row)==='external';
-    const requires=grant && !outside && (s.strictGear || keepGrantGear.has(id)) ? grant : null;
+    const requires=grant && !outside && (s.strictGear || keepGrantGear.has(id) ||
+      s.strictActivation&&!observedSwap.has(id)) ? grant : null;
     const setupGear=grant?gearForActivation(wiki,id,grant):null;
     const setupSetSlots=requiredSetSlots.get(id)||null;
     const setupAssumed=!!grant&&!observedSwap.has(id)&&!requires&&!outside;
     const label=({
+      396:'伏せ撃ち中は移動・武器換装不可',
+      399:'ドワーヴン キャノンを消費・武器換装不可',
+      12835:'ダークマターを消費',
+      14579:'テクニック使用不可',
+      13051:'魔法使用不可',
+      8002:'魔法使用不可',
       2429:'レゾナンス フォースを発動済みと仮定',
       1570:'ドワーヴン ライフルの特殊効果が発動中と仮定',
       83:'ジャンプで解除。MP消費増加は未評価',
@@ -655,7 +808,7 @@
     const note=[id===12338?'ペット経験値 ＋20%（通常攻撃のみ）':id===10049?'ペット経験値 ＋5%（詠唱制限）':'',label && '発動条件　'+label,
       row.catalogInputs?.chargeStage && (row.catalogInputs.chargeStage+'段階の付与に成功した状態。チャージ中の消費と時間は未評価'),
       optimizerOneHitBuff(row) && '一撃限定',row.catalogInputs?.receivedEffect && row.note].filter(Boolean).join(' ／ ');
-    return {requires,note,setupGear,setupSetSlots,setupAssumed,otherOnly:otherOnly(rule)};
+    return {requires,castRequires:outside?null:grant,note,setupGear,setupSetSlots,setupAssumed,otherOnly:otherOnly(rule)};
   }
   function skillProfile(s,rule,own){
     const skill=rule.skillLabel||rule.wikiRow?.requirements?.[0]?.skill;
@@ -682,13 +835,26 @@
     // Theory mode relaxes eligibility, not the identity of the caster.
     const own=recipientRole(s,rule)==='self', requireCurrent=isOwn(s,rule)&&!s.skillBudget;
     const req=wiki?.requirements || [];
+    if(s.strictActivation && own && specialConditions.has(id))return null;
     if (requireCurrent && id===2429 && !(+st.skillSim.skills['生命力']>=70)) return null;
-    if (isOwn(s,rule) && (!req.length || requireCurrent && (id!==14487 && !skillOK(req,st.skillSim.skills) ||
-        !equipmentGrant(wiki,id) && !techniqueMasteryCondition(wiki,st).ok))) return null;
+    if(isOwn(s,rule)){
+      if(!req.length||requireCurrent&&id!==14487&&!skillOK(req,st.skillSim.skills))return null;
+      if(requireCurrent&&!equipmentGrant(wiki,id)){
+        // A currently enabled spell blocker can be absent from the proposed
+        // build. Only character-intrinsic mastery gates are stable here.
+        if(s.planCasts){
+          const gate=globalThis.MOE_MASTERY_CATALOG?.techniqueRequirements?.[techniqueRequirementName(wiki.name)];
+          if(gate&&gate.alternatives.every(list=>list.every(t=>t.code&&t.code!=='WAR'))){
+            const codes=new Set(activeSkillSimMasteries(st).map(m=>m.code));
+            if(!gate.alternatives.some(list=>list.every(t=>codes.has(t.code))))return null;
+          }
+        }else if(!techniqueMasteryCondition(wiki,st).ok)return null;
+      }
+    }
     const skillName=rule.skillLabel || req[0]?.skill;
     const override=Object.hasOwn(s.castOverrides||{},rule.id)?s.castOverrides[rule.id]:null;
     const profile=skillProfile(s,rule,own);
-    const floor=s.skillBudget || s.tech==='all' ? +(req.find(r=>r.skill===skillName)?.min||0) : 0;
+    const floor=id!==14487 && (s.skillBudget || s.tech==='all') ? +(req.find(r=>r.skill===skillName)?.min||0) : 0;
     const skill=override?.skill ?? profile ?? (own ? Math.max(floor,+st.skillSim.skills[skillName]||0) : 100);
     if (own && /skill/i.test(rule.inputKind) && !Number.isFinite(skill)) return null;
     const input={skill:skill||0,magic:override?.magic ?? (own?s.ownMagic ?? 100:s.casterMagic)};
@@ -739,9 +905,10 @@
       };
       if(kind==='tech' && s.tech==='own' && rows.some(r=>otherOnly(ruleFor(r))))
         return reject('自分では付与できず、外部支援が必要です。');
-      if(indexes && kind==='tech' && ['own','mixed'].includes(s.tech)){
+      if(indexes && kind==='tech' && (s.strictActivation || ['own','mixed'].includes(s.tech))){
         for(const r of rows){
           const rule=ruleFor(r);
+          if(s.strictActivation&&!rule)return reject('発動条件が不明です。');
           if(rule && isOwn(s,rule) && !conditions(rule,st,s))return reject('自力発動の条件を満たしません。');
         }
       }
@@ -775,7 +942,11 @@
         for (const [i,r] of rows.entries()) {
           if (s.renew!=='saved' || !indexes) {
             r.sustainMode=s.renew==='refresh'?'refresh':'once';
-            if (s.renew==='refresh') r.sustainDowntimeSeconds=s.downtime;
+            if (s.renew==='refresh'){
+              r.sustainDowntimeSeconds=s.downtime;
+              if(s.normalCast&&kind==='tech'&&recipientRole(s,ruleFor(r),r)==='self'&&
+                  MOESustainedAttack.normalCastWindow(r.catalogRuleId,st.skillSim.skills['集中力']))r.sustainMode='normalCast';
+            }
           }
           const profile=MOESustainedAttack.profile(r);
           if (profile.mode!=='maintained' && !(timed[i]>0)) return reject('効果時間が不明です。');
@@ -790,9 +961,9 @@
       });
       if (!fixed && !bonuses.some(b=>Object.keys(b.effects).length) && !rows.some(r=>MOE_ATTACK_FOLLOWUPS.hasBuffFollowup(r))) return reject('比較できる効果がありません。');
       const own = kind==='pets' ? MOE_PET_PARTY.usage({composite:rows}).own : 0;
-      const {requires,note,setupGear,setupSetSlots,setupAssumed,otherOnly:onlyOther}=kind==='tech'?activation(rows[0],s):{};
+      const {requires,castRequires,note,setupGear,setupSetSlots,setupAssumed,otherOnly:onlyOther}=kind==='tech'?activation(rows[0],s):{};
       const castRole=kind==='tech'?recipientRole(s,ruleFor(rows[0]),rows[0]):'';
-      units.push({key,alias,name,kind,rows,indexes,fixed,timed,family:familyId,own,bonuses,incomplete,requires,note,setupGear,setupSetSlots,setupAssumed,castRole,onlyOther,
+      units.push({key,alias,name,kind,rows,indexes,fixed,timed,family:familyId,own,bonuses,incomplete,requires,castRequires,note,setupGear,setupSetSlots,setupAssumed,castRole,onlyOther,
         identity:familyId?'pet:'+familyId:buffId(rows[0]) || ''});
     }
     const saved=normalizeCompositeRows(st.composite);
@@ -848,7 +1019,8 @@
       if(!isFood(rule) && recipientRole(s,rule,row)==='self'){
         const skillPinned=Number.isFinite(s.castOverrides?.[rule.id]?.skill)||Number.isFinite(skillProfile(s,rule,true));
         const evaluate=numeric.bindCast?.(rule);
-        if(evaluate)selfCasts.set(row,{evaluate,skillPinned});
+        const magicPinned=Number.isFinite(s.castOverrides?.[rule.id]?.magic);
+        if(evaluate)selfCasts.set(row,{evaluate,skillPinned,magicPinned,rule});
       }
       add('rule:'+rule.id,[row],isFood(rule)?'food':'tech',null,false);
     }
@@ -864,6 +1036,14 @@
     return {units,stats};
   }
   const selfCasts=new WeakMap();
+  function castInfo(row){
+    const rule=ruleFor(row),wiki=rule?.wikiRow,cast=selfCasts.get(row);
+    const id=wiki?.internalId||+row.clientBuffDefinitionId;
+    const mastery=globalThis.MOE_MASTERY_CATALOG?.techniqueRequirements?.[techniqueRequirementName(wiki?.name||'')];
+    return {id,wiki,rule,cast,skill:rule?.skillLabel||wiki?.requirements?.[0]?.skill,
+      magic:wiki?.definition?.action_type===1||wiki?.family==='magic',
+      element:wiki?.definition?.element,mastery,condition:specialConditions.get(id)};
+  }
   function castUnits(units,equipment,world){
     if(!units.some(u=>selfCasts.has(u.rows[0])))return units;
     const equipmentBuffRows=castEquipmentBuffRows(equipment,world);
@@ -889,5 +1069,5 @@
     if (!entry.row) entry.row=toRow(entry.item,settings,slots[entry.slot]);
     return entry.row;
   }
-  g.MOECatalogCandidates=Object.freeze({skillPlan,otherOnly,supportAvailable,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices});
+  g.MOECatalogCandidates=Object.freeze({skillPlan,castInfo,skillOK,actionRestriction,otherOnly,supportAvailable,describeActivation:activation,setupRequirementsMet,movementStats,swimFactor,swimBonusLimit,waterSpeed,boostStats,elementBoostPercents,castUnits,initialize,inventory,slots,equipmentPool,externalPool,equipmentEffectId,materialize,buildIndex,useIndex,revision,choices});
 })(globalThis);

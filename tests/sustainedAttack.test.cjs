@@ -23,4 +23,18 @@ r=simulate({seconds:30,buffs:[{...buff,sustainMode:'once'}],evaluate:a=>a.length
 assert.equal(r.totalDamage,null,'unsupported segment is not zero');
 r=simulate({seconds:30,buffs:[{...buff,durationSeconds:0.001,sustainDowntimeSeconds:0}],maxEvents:10,evaluate:()=>({supported:true,dps:100})});
 assert.equal(r.supported,false,'bounded workload');
+// Preparation takes six seconds. The first refresh starts at t=4, and
+// the next expiry uses the full duration from the completed refresh.
+r=simulate({seconds:17,buffs:[{...buff,sustainInitialSeconds:4}],evaluate:()=>({supported:true,dps:100})});
+assert.equal(r.downtimeSeconds,3);assert.equal(r.totalDamage,1400);
+let renewCount=0;
+r=simulate({seconds:18,buffs:[{...buff,sustainInitialSeconds:4}],renew:(idx,active)=>{
+  assert.equal(idx,0);assert.equal(active.length,0);
+  renewCount++;return {time:6,changed:true};
+},evaluate:(active,changed)=>({supported:true,dps:changed?50:100})});
+assert.equal(renewCount,2);assert.equal(r.totalDamage,900);
+r=simulate({seconds:5,buffs:[{...buff,sustainInitialSeconds:0}],evaluate:()=>{throw Error('invalid initial time');}});
+assert.equal(r.supported,false);
+r=simulate({seconds:17,buffs:[buff],renew:()=>({invalid:'blocked'}),evaluate:()=>({supported:true,dps:100})});
+assert.equal(r.supported,false);assert.equal(r.reasons[0],'blocked');
 console.log('Sustained timing: prebuff, expiry, sequential refresh, boundaries, cache, unknown and zero passed');
