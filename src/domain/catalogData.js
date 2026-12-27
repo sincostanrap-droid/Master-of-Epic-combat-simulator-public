@@ -1,13 +1,15 @@
-const CATALOG_SCRIPT_URLS = [
-  "src/data/generated/equipmentCatalog.generated.js?v=20261007-equipment-properties",
-  "src/data/generated/ammoCatalog.generated.js?v=20261007-equipment-properties",
-  "src/data/generated/buffCatalog.generated.js",
-  "src/data/generated/clientBuffEvidence.generated.js",
-  "src/data/generated/wikiEquipBuffEffects.generated.js",
+const EQUIPMENT_BUFF_RUNTIME_SCRIPT_URLS = [
   "src/data/generated/equipBuffRuleCandidates.generated.js",
   "src/data/generated/skillBuffCompatibility.generated.js",
-  "src/data/generated/damageBuffCompatibility.generated.js",
-  "src/data/manual/buffRules.manual.js",
+  "src/data/generated/damageBuffCompatibility.generated.js"
+];
+
+const CATALOG_CALCULATION_SCRIPT_URLS = [
+  "src/data/generated/equipmentCatalog.generated.js?v=20261227-compact",
+  "src/data/generated/ammoCatalog.generated.js?v=20261007-equipment-properties",
+  "src/data/generated/buffCatalog.generated.js",
+  ...EQUIPMENT_BUFF_RUNTIME_SCRIPT_URLS,
+  "src/data/manual/buffRules.manual.js?v=20261004-mana-overdrive",
   "src/data/generated/equipmentAdditions20261013.generated.js?v=20261014-equipment",
   "src/data/generated/catalogUpdate20261020.generated.js?v=20261020-raid",
   "src/data/generated/catalogUpdate20261027.generated.js?v=20261027",
@@ -20,6 +22,13 @@ const CATALOG_SCRIPT_URLS = [
   "src/data/generated/catalogUpdate20261216.generated.js?v=20261216",
   "src/data/generated/catalogUpdate20261222.generated.js?v=20261222"
 ];
+// The evidence lookup API is available to the catalog page. Worker calculations
+// use the reviewed effects and numeric pages without loading the evidence table.
+const CATALOG_SCRIPT_URLS = [
+  ...CATALOG_CALCULATION_SCRIPT_URLS,
+  "src/data/generated/clientBuffEvidence.generated.js?v=20261005-client-evidence"
+];
+
 let catalogScriptsPromise = null;
 let equipmentBuffRuntimeScriptsPromise = null;
 // Catalogue and restored equipment share these scripts. An inserted tag is
@@ -29,7 +38,7 @@ function loadCatalogScriptOnce(src) {
   if (catalogScriptLoads.has(src)) return catalogScriptLoads.get(src);
   const task = new Promise(resolve => {
     const script = document.createElement("script");
-    script.src = src.includes("?") ? src : `${src}?v=${src === "src/data/generated/clientBuffEvidence.generated.js" ? "20261005-client-evidence" : src === "src/data/manual/buffRules.manual.js" ? "20261004-mana-overdrive" : "1.24.12-pet-20261003"}`;
+    script.src = src.includes("?") ? src : `${src}?v=1.24.12-pet-20261003`;
     script.async = false;
     script.dataset.catalogSrc = src;
     script.onload = () => resolve(true);
@@ -39,12 +48,6 @@ function loadCatalogScriptOnce(src) {
   catalogScriptLoads.set(src, task);
   return task;
 }
-
-const EQUIPMENT_BUFF_RUNTIME_SCRIPT_URLS = [
-  "src/data/generated/equipBuffRuleCandidates.generated.js",
-  "src/data/generated/skillBuffCompatibility.generated.js",
-  "src/data/generated/damageBuffCompatibility.generated.js"
-];
 
 function catalogGlobalsReady() {
   const equipmentReady = Array.isArray(window.MOE_EQUIPMENT_CATALOG_GENERATED) ||

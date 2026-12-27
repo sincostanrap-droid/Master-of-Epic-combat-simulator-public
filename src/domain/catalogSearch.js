@@ -393,3 +393,37 @@ function catalogItemMatches(item, filter) {
 
   return true;
 }
+
+// Shared by the catalog worker, the result merger and the configuration export.
+// Keep ranking lexicographic. Do not compare rounded labels from the cards.
+const CATALOG_BUILD = Object.freeze({
+  compare(a,b) {
+    if (a.penalty!==b.penalty) return a.penalty-b.penalty;
+    for (let i=0; i<a.rank.length; i++) {
+      if (a.rank[i]!==b.rank[i]) return b.rank[i]-a.rank[i];
+    }
+    return a.key<b.key ? -1 : a.key>b.key ? 1 : 0;
+  },
+  mode(objectives) {
+    const sustained=objectives.includes('sustainedDps') || objectives.includes('battleDamage');
+    return {sustained,dps:sustained || objectives.includes('attackDps')};
+  },
+  applyTarget(inputs,settings) {
+    if (Number.isFinite(settings.targetCrit)) inputs.targetCritBonusPct=settings.targetCrit;
+    if (Number.isFinite(settings.targetTaken)) {
+      inputs.targetDamageTakenPct=settings.targetTaken;
+      inputs.targetDamageTakenOnce=settings.targetTakenOnce===true;
+    }
+  },
+  attackDps(base,settings) {
+    return optimizerAttackDpsConfig({
+      ...base,
+      criticalCancel:!!settings.critical,
+      sustainMinutes:settings.battleSeconds!=null ? settings.battleSeconds/60 : settings.minutes??3,
+      weaponCategory:settings.motionCategory || base?.weaponCategory,
+      gearMotion:settings.motionProfile!=null || base?.gearMotion===true,
+      motionProfile:settings.motionProfile || base?.motionProfile,
+      stDelayBonus:settings.stDelayBonus ?? base?.stDelayBonus
+    });
+  }
+});

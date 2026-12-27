@@ -6,6 +6,11 @@ async function run(){
  const runtime=ctx.loadEquipmentBuffRuntimeScriptsOnce(),catalog=ctx.loadCatalogScriptsOnce();
  let runtimeDone=false,catalogDone=false;runtime.then(()=>runtimeDone=true);catalog.then(()=>catalogDone=true);
  const urls=vm.runInContext('CATALOG_SCRIPT_URLS',ctx);
+ const calculation=vm.runInContext('CATALOG_CALCULATION_SCRIPT_URLS',ctx);
+ assert.ok(!urls.some(url=>url.includes('wikiEquipBuffEffects.generated.js')));
+ assert.ok(urls.some(url=>url.includes('clientBuffEvidence.generated.js')));
+ assert.ok(!calculation.some(url=>url.includes('clientBuffEvidence.generated.js')));
+ assert.ok(calculation.every(url=>urls.includes(url)));
  assert.equal(tags.length,urls.length,'shared scripts requested only once');
  assert.equal(new Set(tags.map(t=>t.dataset.catalogSrc)).size,urls.length);
  assert.ok(tags.some(t=>t.dataset.catalogSrc.includes('catalogUpdate20261222.generated.js')));

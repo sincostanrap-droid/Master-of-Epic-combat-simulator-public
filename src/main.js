@@ -12,8 +12,8 @@
   onclick属性から呼ばれる関数があるため、現時点では module ではなく通常scriptとして読み込みます。
 */
 
-const APP_VERSION = "v1.25.0";
-const APP_VERSION_NOTE = "全カタログの付与順・装備更新・戦闘時間";
+const APP_VERSION = "v1.25.1";
+const APP_VERSION_NOTE = "装備カタログと探索用データの軽量化";
 
 /* 種族係数。攻撃力係数と魔力係数は別管理。 */
 const RACE_COEFFS = {
@@ -12375,7 +12375,7 @@ function ensureOptimizerWorker() {
   }
 
   try {
-    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-20261227-catalog-plan1`);
+    optimizerWorker = new Worker(`./src/optimizer/optimizer.worker.js?v=${encodeURIComponent(APP_VERSION)}-20261227-compact`);
   } catch (e) {
     optimizerWorker = null;
     const status = byId("optimizerStatus");

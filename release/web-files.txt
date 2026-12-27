@@ -162,7 +162,6 @@ src/data/generated/masteries.generated.js
 src/data/generated/petBuffInputs.generated.js
 src/data/generated/skillBuffCompatibility.generated.js
 src/data/generated/weaponSpeciesTraits.generated.js
-src/data/generated/wikiEquipBuffEffects.generated.js
 src/data/generated/wikiPlayerCatalog.generated.js
 src/data/manual/buffRules.manual.js
 src/data/manual/combatScopeExclusions.manual.js

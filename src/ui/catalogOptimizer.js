@@ -4,11 +4,8 @@
   function resultConfig(snapshot,result) {
     const config=structuredClone({inputs:snapshot.inputs,state:snapshot.state});
     const st=config.state, s=snapshot.settings;
-    if (Number.isFinite(s.targetCrit))config.inputs.targetCritBonusPct=s.targetCrit;
-    if (Number.isFinite(s.targetTaken)){
-      config.inputs.targetDamageTakenPct=s.targetTaken;
-      config.inputs.targetDamageTakenOnce=s.targetTakenOnce===true;
-    }
+    CATALOG_BUILD.applyTarget(config.inputs,s);
+    const {sustained,dps}=CATALOG_BUILD.mode(s.objectives);
     if(s.action&&(s.objectives.includes('damage')||s.conditions?.some(c=>c.key==='damage')))config.inputs.attackType=s.action;
     if(s.skillBudget && result.skillPlan){
       for(const e of result.skillPlan.entries){
@@ -31,34 +28,26 @@
       else {
         const saved=st.composite[index];
         saved.enabled=true;
-        if (s.objectives.some(k=>k==='sustainedDps'||k==='battleDamage')) {
+        if (sustained) {
           saved.sustainMode=row.sustainMode;
           saved.sustainDowntimeSeconds=row.sustainDowntimeSeconds;
         }
       }
     });
-    if (s.objectives.some(key=>key==='attackDps'||key==='sustainedDps'||key==='battleDamage')) {
+    if (dps) {
       config.inputs.attackType='attack';
-      st.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:!!s.critical,sustainMinutes:s.battleSeconds!=null?s.battleSeconds/60:s.minutes??3,
-        weaponCategory:s.motionCategory || st.attackDps?.weaponCategory,
-        gearMotion:s.motionProfile!=null || st.attackDps?.gearMotion===true,
-        motionProfile:s.motionProfile || st.attackDps?.motionProfile,
-        stDelayBonus:s.stDelayBonus ?? st.attackDps?.stDelayBonus});
+      st.attackDps=CATALOG_BUILD.attackDps(st.attackDps,s);
     }
     return config;
   }
   // Both workers use the same exact, lexicographic ranking. A duplicate
   // reached from another seed must never occupy a second result slot.
   function mergeResults(items) {
+    const {compare}=CATALOG_BUILD;
     const unique=new Map();
     for (const item of items) if (item) {
       const old=unique.get(item.key);
       if(!old||compare(item,old)<0)unique.set(item.key,item);
-    }
-    function compare(a,b){
-      if (a.penalty!==b.penalty) return a.penalty-b.penalty;
-      for (let i=0;i<a.rank.length;i++) if (a.rank[i]!==b.rank[i]) return b.rank[i]-a.rank[i];
-      return a.key<b.key?-1:a.key>b.key?1:0;
     }
     return [...unique.values()].sort(compare).slice(0,3);
   }
@@ -145,44 +134,64 @@
     markStale();
     if (value==='') input.focus();
   }
+  function readConditions() {
+    return Array.from(find('Conditions').children,row=>({
+      key:row.children[0].value,op:row.children[1].value,value:row.children[2].valueAsNumber
+    }));
+  }
   function settings() {
-    const all=val('Equipment')==='all',currentOnly=val('Equipment')==='current';
-    const own=['all','mixed','own'].includes(val('Tech'));
-    const strictActivation=checked('StrictActivation')&&(val('Tech')!=='none'||objectives().includes('castEffect'));
+    const equipment=val('Equipment'), tech=val('Tech'), goals=objectives();
+    const all=equipment==='all', currentOnly=equipment==='current';
+    const own=['all','mixed','own'].includes(tech);
+    const strictActivation=checked('StrictActivation') && (tech!=='none' || goals.includes('castEffect'));
+    const goldLimit=all?num('GoldLimit'):null, battleSeconds=num('BattleSeconds');
     return {
-      autoMagic:own&&checked('AutoMagic'),planCasts:true,strictActivation,
-      swapGear:own&&!currentOnly&&checked('SwapGear'),castGap:own?num('CastGap'):0,
+      objectives:goals,conditions:readConditions(),budget:num('Budget'),
+      equipment,food:val('Food'),tech:strictActivation&&tech==='all'?'mixed':tech,pets:val('Pets'),
+      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),
+      excluded:[...exclusions.keys()],pins:Array.from(pins,([key,name])=>({key,name})),
+      gender:val('Gender'),weapon:val('Weapon'),quality:val('Quality'),
+      enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),
       changeLimit:currentOnly?null:num('ChangeLimit'),availability:all?val('Availability'):'',
-      goldLimit:all?num('GoldLimit'):null,priceList:all&&num('GoldLimit')!=null?val('PriceList'):'',
-      normalCast:checked('NormalCast'),
-      objectives:objectives(),swimMap:val('SwimMap'),equipment:val('Equipment'),food:val('Food'),tech:strictActivation&&val('Tech')==='all'?'mixed':val('Tech'),pets:val('Pets'),
-      targetCrit:targetAmount('TargetCrit'),targetTaken:targetAmount('TargetTaken'),targetTakenOnce:val('TargetTaken').startsWith('once:'),
-      gender:val('Gender'),quality:val('Quality'),enhancement:num('Enhancement'),mithrilElement:+val('MithrilElement'),weapon:val('Weapon'),
-      maxSlots:num('Slots'),maxPets:num('PetsMax'),minDuration:num('Duration'),petSand:checked('PetSand'),petAll:checked('PetAll'),petLove:checked('PetLove'),petDX:checked('PetDX'),requireSkills:false,action:val('Action'),cast:val('Cast'),castMetric:val('CastMetric'),castLabel:castLabel,ownMagic:num('OwnMagic'),
-      skillBudget:checked('SkillBudget'),completeOnly:checked('Complete'),receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),strictGear:checked('StrictGear'),casterMagic:num('Magic'),petLevel:num('Level'),
-      boostStage:num('BoostStage'),manaStage:num('ManaStage'),budget:num('Budget'),motion:checked('Motion'),motionCategory:val('MotionCategory'),motionProfile:val('MotionProfile'),stDelayBonus:num('StDelay'),critical:val('Critical')==='crit',renew:val('Renew'),
-      battleSeconds:num('BattleSeconds'),minutes:num('BattleSeconds')/60,downtime:num('Downtime'),excluded:[...exclusions.keys()],
-      pins:Array.from(pins,([key,name])=>({key,name})),
+      goldLimit,priceList:goldLimit!=null?val('PriceList'):'',
+      planCasts:true,strictActivation,autoMagic:own&&checked('AutoMagic'),
+      swapGear:own&&!currentOnly&&checked('SwapGear'),castGap:own?num('CastGap'):0,
+      cast:val('Cast'),castMetric:val('CastMetric'),castLabel,
+      ownMagic:num('OwnMagic'),casterMagic:num('Magic'),
       skillProfiles:skillProfiles(),castElements:castElements(),
-      conditions:Array.from(find('Conditions').children,row=>({
-        key:row.children[0].value,op:row.children[1].value,value:row.children[2].valueAsNumber
-      }))
+      boostStage:num('BoostStage'),manaStage:num('ManaStage'),
+      petLevel:num('Level'),petSand:checked('PetSand'),petAll:checked('PetAll'),
+      petLove:checked('PetLove'),petDX:checked('PetDX'),
+      skillBudget:checked('SkillBudget'),completeOnly:checked('Complete'),strictGear:checked('StrictGear'),
+      receivedEffects:checked('Received'),singleStrike:checked('SingleStrike'),
+      targetCrit:targetAmount('TargetCrit'),targetTaken:targetAmount('TargetTaken'),
+      targetTakenOnce:val('TargetTaken').startsWith('once:'),action:val('Action'),swimMap:val('SwimMap'),
+      motion:checked('Motion'),motionCategory:val('MotionCategory'),motionProfile:val('MotionProfile'),
+      stDelayBonus:num('StDelay'),critical:val('Critical')==='crit',renew:val('Renew'),
+      normalCast:checked('NormalCast'),battleSeconds,downtime:num('Downtime')
     };
   }
-  function snapshot() {
+  function snapshot(options=settings()) {
     if (val('Source')==='import') {
       if (!imported) throw Error('比較する構成JSON・TSVを選択してください。');
-      return {...structuredClone(imported),policy:{},npc:{},settings:settings()};
+      return {...structuredClone(imported),policy:{},npc:{},settings:options};
     }
     const cfg=collectConfig();
     const policy=typeof catalogCandidatePolicy!=='undefined'?catalogCandidatePolicy.snapshot():{};
-    return {...cfg,policy,npc:optimizerRuntimeSnapshot().npc,settings:settings()};
+    return {...cfg,policy,npc:optimizerRuntimeSnapshot().npc,settings:options};
+  }
+  // The export retains the complete snapshot. Neither search lane uses the
+  // independent combat-trial editor or the display name of the target metric.
+  function workerRequest(laneSettings) {
+    const {state,settings,inputs,policy,npc}=request;
+    const {castLabel,...options}=settings;
+    return {state:{...state,combatTrial:null},settings:{...options,...laneSettings},inputs,policy,npc};
   }
   function switchSource() {
     const next=val('Source');
     const controls=Array.from(find('Options').querySelectorAll('select[id],input[id],textarea[id]')).filter(el=>el.id!=='coFind');
     const get=el=>el.type==='checkbox'?el.checked:el.value;
-    sourceFields.set(source,{controls:controls.map(get),conditions:settings().conditions,pins:[...pins],exclusions:[...exclusions]});
+    sourceFields.set(source,{controls:controls.map(get),conditions:readConditions(),pins:[...pins],exclusions:[...exclusions]});
     source=next;
     const originalFields=sourceFields.get(source) || sourceFields.get('current');
     if (originalFields) {
@@ -275,7 +284,7 @@
     const tieLabels=['Secondary','Third'].map(id=>find(id)).filter(el=>el.value)
       .map(el=>el.selectedOptions[0].textContent);
     text('TieSummary',tieLabels.length?'同点時の優先順位：'+tieLabels.join(' → '):'同点時の優先順位（指定なし）');
-    const s=settings(), sustain=s.objectives.some(k=>k==='sustainedDps'||k==='battleDamage'), dps=sustain || s.objectives.includes('attackDps');
+    const s=settings(), {sustained:sustain,dps}=CATALOG_BUILD.mode(s.objectives);
     find('Dps').hidden=!dps;
     find('Sustain').hidden=!sustain;
     find('BattleSeconds').disabled=!sustain;
@@ -696,7 +705,7 @@
     const targetCrit=s.targetCrit??Number(request.inputs.targetCritBonusPct||0);
     const targetTaken=s.targetTaken??Number(request.inputs.targetDamageTakenPct||0);
     if(targetCrit>0 || targetTaken>0) notes.push('対象へのデバフ（適用済み前提）：'+[targetCrit>0?'被クリ率 +'+targetCrit+'ポイント（アタックのみ）':'',targetTaken>0?'被ダメージ +'+targetTaken+'%'+((s.targetTaken==null?request.inputs.targetDamageTakenOnce:s.targetTakenOnce)?'（次の1ヒットのみ）':''):''].filter(Boolean).join(' ／ '));
-    if (s.critical && s.objectives.some(k=>['attackDps','sustainedDps','battleDamage'].includes(k)) && current.crit+targetCrit<100-1e-6)
+    if (s.critical && CATALOG_BUILD.mode(s.objectives).dps && current.crit+targetCrit<100-1e-6)
       notes.push('比較元は対象への補正を含めてもクリ率100%に届かないため、クリティカル連打でのダメージとDPSは未表示です。');
     if (result.suppressed.length) notes.push('競合で無効　'+result.conflicts.map(c=>c.name+
       (c.winners.length?'（'+c.winners.join('・')+' を採用）':'')).join('、'));
@@ -772,7 +781,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261227-catalog-plan1',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20261227-compact',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -797,8 +806,7 @@
         if (peer!==instance || id!==serial || m.id!==id || !busy) return;
         if (m.type==='ready') {
           if (deadline-Date.now()<250) {stop();return;}
-          instance.postMessage({id,type:'run',request:{...request,
-            settings:{...request.settings,lane:1,deadline}}});
+          instance.postMessage({id,type:'run',request:workerRequest({lane:1,deadline})});
         } else if (m.type==='error') stop();
         else {
           if (m.evaluated!=null) extra.evaluated=m.evaluated;
@@ -910,7 +918,7 @@
         find('CastPicker').open=true;find('CastQuery').focus();
         throw Error('比較するBuffと効果を選んでください。');
       }
-      const nextRequest=snapshot();
+      const nextRequest=snapshot(s);
       if(s.objectives.includes('damage') || s.conditions.some(c=>c.key==='damage')){
         const attack=s.action||nextRequest.inputs.attackType;
         const detail=MOE_TECHNIQUE_DAMAGE.skillEligibility(attack,nextRequest.state.skillSim.skills);
@@ -924,7 +932,7 @@
       text('Status',ready?'候補を準備中…':'計算データを読み込み中…');
       setBusy(true);
       resting();
-      pending={type:'run',id:++serial,request};
+      pending={type:'run',id:++serial,request:workerRequest()};
       startWorker();send();
       const panel=root.querySelector('.coStatusPanel'), top=panel.getBoundingClientRect().top;
       if (top<88 || top>innerHeight-140) panel.scrollIntoView({block:'start'});

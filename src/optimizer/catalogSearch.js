@@ -47,13 +47,11 @@
       if(Object.keys(values).length)castElements[role]=values;
     }
     s.castElements=castElements;
-    s.objectives=[...new Set(s.objectives.filter(Boolean))];
-    if (!s.objectives.length) throw Error('目的を選択してください。');
     // A fixed battle length makes total damage and average DPS equivalent
     // for ranking. The public result keeps both unrounded quantities.
-    s.objectives=[...new Set(s.objectives.map(k=>k==='battleDamage'?'sustainedDps':k))];
-    s.sustained=s.objectives.includes('sustainedDps');
-    s.dps=s.sustained || s.objectives.includes('attackDps');
+    s.objectives=[...new Set(s.objectives.filter(Boolean).map(k=>k==='battleDamage'?'sustainedDps':k))];
+    if (!s.objectives.length) throw Error('目的を選択してください。');
+    Object.assign(s,CATALOG_BUILD.mode(s.objectives));
     if(s.sustained){
       if(s.battleSeconds!=null)s.minutes=s.battleSeconds/60;
       if(!Number.isFinite(s.minutes)||s.minutes<1/60||s.minutes>60)throw Error('戦闘時間は1～3600秒で指定してください。');
@@ -86,7 +84,7 @@
     s.targetCritPoints=Math.max(0,Math.min(100,Number(inputs.targetCritBonusPct)||0));
     s.magicAction=damageGoal&&MOE_TECHNIQUE_DAMAGE.get(inputs.attackType)?.family==='magic';
     s.techniqueAction=damageGoal&&!!inputs.attackType&&inputs.attackType!=='attack';
-    s.offense=s.dps || [...s.objectives,...s.conditions.map(c=>c.key)].some(k=>k==='attack'||k==='damage');
+    s.offense=s.dps || targets.some(k=>k==='attack'||k==='damage');
     s.targetRace=normalizeTargetRaceKey(inputs.targetRace);
     for (const [key,max] of [['boostStage',5],['manaStage',4]]) {
       s[key]=Number(s[key]??1);
@@ -95,11 +93,7 @@
     s.world=+inputs.equipmentBuffWorld||0;
     s.period=inputs.equipmentBuffPeriod||'';
     if (s.dps) {
-      s.attackDps=optimizerAttackDpsConfig({...st.attackDps,criticalCancel:s.critical,sustainMinutes:s.minutes,
-        weaponCategory:s.motionCategory || st.attackDps?.weaponCategory,
-        gearMotion:s.motionProfile!=null || st.attackDps?.gearMotion===true,
-        motionProfile:s.motionProfile || st.attackDps?.motionProfile,
-        stDelayBonus:s.stDelayBonus ?? st.attackDps?.stDelayBonus});
+      s.attackDps=CATALOG_BUILD.attackDps(st.attackDps,s);
       const need=100-s.targetCritPoints;
       if (s.critical && need>0 && !s.conditions.some(c=>c.key==='crit' && c.op==='gte' && c.value>=need))
         s.conditions.push({key:'crit',op:'gte',value:need});
@@ -219,13 +213,7 @@
     if(s.castTarget)stats.castEffect=s.evaluateCast(st,m,elements,rows);
     return {m,stats,resolved:capture.resolvedBuffState,elements};
   }
-  function compare(a,b) {
-    if (a.penalty!==b.penalty) return a.penalty-b.penalty;
-    for (let i=0;i<a.rank.length;i++) {
-      if (a.rank[i]!==b.rank[i]) return b.rank[i]-a.rank[i];
-    }
-    return a.key<b.key?-1:a.key>b.key?1:0;
-  }
+  const compare=CATALOG_BUILD.compare;
   function checks(m,stats,resolved,s,external) {
     const missing=[],reasons=[];
     let penalty=0;
@@ -263,22 +251,35 @@
     return {missing,reasons,penalty,suppressed,conflicts};
   }
   function mainWeapon(gear) {return gear[0]?.weapon ? gear[0] : gear[1]?.weapon ? gear[1] : null;}
-  function legal(gear,buffs,s,locks,fixed) {
-    const tags=new Set(),identities=new Set();
-    let gender=s.gender;
-    for (const [i,entry] of locks) if (gear[i]!==entry) return false;
-    if (!fixed.every(unit=>buffs.includes(unit))) return false;
-    if (gear[0] && gear[1] && (gear[0].both || gear[1].both)) return false;
+  function handsConflict(gear) {
+    return gear[0] && gear[1] && (gear[0].both || gear[1].both);
+  }
+  function ammoConflict(gear) {
+    if (!gear[2]) return false;
+    const projectile=mainWeapon(gear)?.projectile;
+    return !projectile || (gear[2].ammo && gear[2].ammo!==projectile);
+  }
+  // Temporary gear obeys the same physical restrictions as the final set.
+  // Target weapon, required Buffs and DPS apply only to the final build.
+  function validLoadout(gear,s,gender=s.gender) {
+    if (handsConflict(gear) || ammoConflict(gear)) return false;
+    const tags=new Set();
     for (const entry of gear) if (entry) {
       if (gender && entry.gender && gender!==entry.gender) return false;
       if (entry.gender) gender=entry.gender;
       // Hints may order proposals, never decide admission of a build.
-      if (!entry.checkedTags) entry.checkedTags=[...new Set(optimizerEquipmentConflictKeys(C.materialize(entry,s)))];
+      entry.checkedTags ??= [...new Set(optimizerEquipmentConflictKeys(C.materialize(entry,s)))];
       for (const tag of entry.checkedTags) {
         if (tags.has(tag)) return false;
         tags.add(tag);
       }
     }
+    return true;
+  }
+  function legal(gear,buffs,s,locks,fixed) {
+    for (const [i,entry] of locks) if (gear[i]!==entry) return false;
+    if (!fixed.every(unit=>buffs.includes(unit)) || !validLoadout(gear,s)) return false;
+    const identities=new Set();
     for (const u of buffs) if (u.identity) {
       if (identities.has(u.identity)) return false;
       identities.add(u.identity);
@@ -289,7 +290,6 @@
     for (const u of buffs) if (!C.setupRequirementsMet(u,gear)) return false;
     if (main?.projectile!=='gun' && buffs.some(u=>u.rows.some(r=>r.catalogInputs?.receivedEffect &&
         String(r.clientBuffDefinitionId)==='1490'))) return false;
-    if (gear[2] && (!main?.projectile || gear[2].ammo && gear[2].ammo!==main.projectile)) return false;
     if (s.dps && (!main || !main.body.interval || main.projectile && !gear[2])) return false;
     return true;
   }
@@ -303,10 +303,22 @@
     }
     return changes;
   }
+  // Preserve registration order through combat, preparation and display.
+  // Some effects depend on which registered item is processed first.
+  function orderedGear(gear) {
+    return gear.filter(Boolean).sort((a,b)=>(a.index??Infinity)-(b.index??Infinity));
+  }
+  function equipmentRows(gear,s) {
+    return orderedGear(gear).map(e=>C.materialize(e,s));
+  }
+  function applySkillPlan(active,plan) {
+    if (!plan || plan.excess || plan.conflicts.length) return;
+    const skills={...active.skillSim.skills};
+    for (const entry of plan.entries) skills[entry.skill]=entry.value;
+    active.skillSim={...active.skillSim,skills};
+  }
   function compact(gear,buffs,st,s) {
-    // Preserve relative registration order, including first-wins effects.
-    const selected=gear.filter(Boolean).sort((a,b)=>(a.index??Infinity)-(b.index??Infinity));
-    const equipment=selected.map(e=>C.materialize(e,s));
+    const equipment=equipmentRows(gear,s);
     // One registered pet can have effects separated by other registered
     // rows. Restore the original order, including ties between refreshes.
     const casts=!s.planCasts&&['own','mixed'].includes(s.tech)?C.castUnits(buffs,equipment,s.world):buffs;
@@ -345,21 +357,29 @@
       names.has(techniqueRequirementName(t.name))||names.has(techniqueRequirementName(t.name).replace(/マスタリー$/,''));
     return mastery.alternatives.some(list=>list.every(has))?'':wiki.name+' の前提を満たしません。'+mastery.text;
   }
-  function prepPlanner(st,inputs,s,staging,locked,prepare){
-    const infoCache=new WeakMap(),ranked=new Map(),byGrant=new Map();
-    const info=u=>{
-      if(!infoCache.has(u))infoCache.set(u,C.castInfo(u.rows[0]));
-      return infoCache.get(u);
-    };
-    for(const group of staging)for(const e of group)if(e.grants){
-      if(!byGrant.has(e.grants))byGrant.set(e.grants,[]);
-      byGrant.get(e.grants).push(e);
+  function grantLookup(groups) {
+    const byGrant=new Map();
+    for (const group of groups) for (const entry of group) {
+      if (!entry.grants) continue;
+      if (!byGrant.has(entry.grants)) byGrant.set(entry.grants,[]);
+      byGrant.get(entry.grants).push(entry);
     }
-    const own=u=>u.castRole==='self'&&!u.indexes;
+    return ids=>ids.flatMap(id=>byGrant.get(id)||[]);
+  }
+  function ownCast(unit) {
+    return unit.castRole==='self' && !unit.indexes;
+  }
+  function castRequirementsMet(unit,gear) {
+    return C.setupRequirementsMet({requires:unit.castRequires,setupSetSlots:unit.setupSetSlots},gear);
+  }
+  // Only the slots that must stay equipped carry over between casts.
+  // The ledger counts purchases shared by these temporary loadouts.
+  function castLoadouts({st,s,staging,locked,findGrants},info) {
+    const ranked=new Map();
     function setupAvailable(u){
       if(!u.castRequires||u.requires)return true;
-      const providers=u.castRequires.flatMap(id=>byGrant.get(id)||[]);
-      return C.setupRequirementsMet({...u,requires:u.castRequires},providers);
+      const providers=findGrants(u.castRequires);
+      return castRequirementsMet(u,providers);
     }
     // The shortlist only suggests changes. Every selected loadout is resolved
     // with the same group rules, mastery, skill and element gates as combat.
@@ -382,20 +402,6 @@
       ranked.set(key,top);
       return top;
     }
-    function validSetup(gear,gender){
-      const tags=new Set();
-      if(gear[0]&&gear[1]&&(gear[0].both||gear[1].both))return false;
-      if(gear[2]&&(!mainWeapon(gear)?.projectile||gear[2].ammo&&gear[2].ammo!==mainWeapon(gear)?.projectile))return false;
-      for(const e of gear)if(e){
-        if(e.gender&&gender&&gender!==e.gender)return false;
-        if(e.gender)gender=e.gender;
-        e.checkedTags??=[...new Set(optimizerEquipmentConflictKeys(C.materialize(e,s)))];
-        for(const tag of e.checkedTags){if(tags.has(tag))return false;tags.add(tag);}
-      }
-      return true;
-    }
-    const sorted=gear=>gear.filter(Boolean).sort((a,b)=>(a.index??Infinity)-(b.index??Infinity));
-    const equips=gear=>sorted(gear).map(e=>C.materialize(e,s));
     function ledger(gear,book,save=false){
       if(s.goldLimit==null)return 0;
       let cost=book.cost;
@@ -404,7 +410,7 @@
         counts.set(e.id,(counts.get(e.id)||0)+1);
         if(counts.get(e.id)>(book.counts.get(e.id)||0)){
           cost+=e.price;
-          if(save)book.extra.push({name:e.name,price:e.price});
+          if(save && book.extra)book.extra.push({name:e.name,price:e.price});
         }
       }
       if(save){
@@ -428,21 +434,21 @@
         trial[slot]=e;
         if(slot<2){
           const other=1-slot;
-          if(trial[other]&&e&&(trial[other].both||e.both)){
+          if(handsConflict(trial)){
             if(frozen.has(other))return false;
             trial[other]=null;
           }
-          if(trial[2]&&(!mainWeapon(trial)?.projectile||trial[2].ammo&&trial[2].ammo!==mainWeapon(trial)?.projectile)){
+          if(ammoConflict(trial)){
             if(frozen.has(2))return false;
             trial[2]=null;
           }
         }
-        if(!validSetup(trial,book.gender)||s.goldLimit!=null&&ledger(trial,book)>s.goldLimit)return false;
+        if(!validLoadout(trial,s,book.gender)||s.goldLimit!=null&&ledger(trial,book)>s.goldLimit)return false;
         selected=trial;
         return true;
       }
       if(need){
-        const providers=need.flatMap(id=>byGrant.get(id)||[]);
+        const providers=findGrants(need);
         for(const slot of u.setupSetSlots||[null]){
           const candidates=providers.filter(e=>!slot||C.slots[e.slot]===slot);
           const equipped=candidates.find(e=>e===selected[e.slot]);
@@ -464,30 +470,13 @@
           if(!frozen.has(slot)&&old<0)use(null,slot);
         }
       }
-      if(!C.setupRequirementsMet({...u,requires:need},selected))return null;
+      if(!castRequirementsMet(u,selected))return null;
       if(!book.gender)book.gender=selected.find(e=>e?.gender)?.gender||'';
       ledger(selected,book,true);
       return selected;
     }
-    function sequence(buffs,ordering){
-      const rank=u=>{
-        const i=info(u);
-        if(castBlocksAll.has(i.id))return 10;
-        if(castBlocksMagic.has(i.id))return 9;
-        if(castLocksHands.has(i.id))return 8;
-        if(ordering===1)return 1;
-        const bonus=u.bonuses[0]?.effects||{};
-        const magic=(bonus.magic||0)+(bonus.magicPct||0);
-        if(magic<0)return 5;
-        const element=Object.keys(bonus).some(k=>k.startsWith('element:')&&bonus[k]>0);
-        if(element)return ordering===2?1:0;
-        if(magic>0)return ordering===2?0:1;
-        return i.magic?2:3;
-      };
-      return buffs.filter(own).sort((a,b)=>rank(a)-rank(b)||(b.timed[0]||0)-(a.timed[0]||0)||a.order-b.order);
-    }
     function setups(gear,buffs,order,variant){
-      const book={gender:s.gender||gear.find(e=>e?.gender)?.gender||'',counts:new Map(),cost:0,extra:[]};
+      const book={gender:s.gender||gear.find(e=>e?.gender)?.gender||'',counts:s.goldLimit==null?null:new Map(),cost:0};
       ledger(gear,book,true);
       book.extra=[];
       const protectedSlots=new Set(locked.keys());
@@ -495,7 +484,7 @@
         if(u.requires)for(const e of gear)if(e&&u.requires.includes(e.grants))protectedSlots.add(e.slot);
         if(u.kind==='tech'&&castLocksHands.has(info(u).id)){protectedSlots.add(0);protectedSlots.add(1);}
       }
-      const initial=buffs.filter(u=>!own(u)).sort((a,b)=>a.order-b.order);
+      const initial=buffs.filter(u=>!ownCast(u)).sort((a,b)=>a.order-b.order);
       for(const u of initial)protect(u);
       const steps=[];
       for(const u of order){
@@ -505,12 +494,18 @@
         const providers=actualSetup.filter(e=>u.castRequires?.includes(e.grants));
         const selected={...u,actualSetup,setup,
           setupGear:providers.length?providers.map(e=>({slot:C.slots[e.slot],name:e.name,requirements:e.skillRequirements})):null,
-          setupAssumed:u.setupAssumed&&!C.setupRequirementsMet({...u,requires:u.castRequires},gear)};
+          setupAssumed:u.setupAssumed&&!castRequirementsMet(u,gear)};
         steps.push(selected);
         protect(u);
       }
       return {initial,steps,book};
     }
+    return {setups,setupAvailable};
+  }
+  // A refresh follows the same activation checks and stat calculation as
+  // the original cast, with the effects still active at that instant.
+  function castRunner({inputs,s,prepare},info) {
+    const castInputs={...inputs,attackType:'attack',techMultiplier:1,allowCrit:false,critRate:0};
     function context(active,equipment,composite){
       const capture={};
       const m=computeMetrics({...active,equipment,composite},adjustedInputs(active,castInputs,s),capture,prepare(equipment,active.skillSim));
@@ -518,10 +513,9 @@
       return {m,rows,equipmentBuffRows:activeEquipment(rows,equipment),
         resolvedCastElementPercents:C.elementBoostPercents(rows,m,s)};
     }
-    const castInputs={...inputs,attackType:'attack',techMultiplier:1,allowCrit:false,critRate:0};
     function execute(u,active,prior,gear){
       const row=u.rows[0],i=info(u),cast=i.cast;
-      const equipment=u.setup===gear?active.equipment:equips(u.setup);
+      const equipment=u.setup===gear?active.equipment:equipmentRows(u.setup,s);
       const ctx=context(active,equipment,prior);
       const {m,rows,equipmentBuffRows,resolvedCastElementPercents}=ctx;
       let invalid=blockMessage(i,rows)||skillMessage(i,active,rows,s);
@@ -556,13 +550,40 @@
       return {row:next,time,basis:{automatic,skillPinned:cast.skillPinned,magic,
         element:i.element,elemental}};
     }
-    function assemble(gear,buffs,plan){
+    return execute;
+  }
+  function prepPlanner(options) {
+    const {st,s}=options;
+    const infoCache=new WeakMap();
+    function info(unit) {
+      const row=unit.rows[0];
+      if (!infoCache.has(row)) infoCache.set(row,C.castInfo(row));
+      return infoCache.get(row);
+    }
+    const {setups,setupAvailable}=castLoadouts(options,info);
+    const execute=castRunner(options,info);
+    function sequence(buffs,ordering){
+      const rank=u=>{
+        const i=info(u);
+        if(castBlocksAll.has(i.id))return 10;
+        if(castBlocksMagic.has(i.id))return 9;
+        if(castLocksHands.has(i.id))return 8;
+        if(ordering===1)return 1;
+        const bonus=u.bonuses[0]?.effects||{};
+        const magic=(bonus.magic||0)+(bonus.magicPct||0);
+        if(magic<0)return 5;
+        const element=Object.keys(bonus).some(k=>k.startsWith('element:')&&bonus[k]>0);
+        if(element)return ordering===2?1:0;
+        if(magic>0)return ordering===2?0:1;
+        return i.magic?2:3;
+      };
+      return buffs.filter(ownCast).sort((a,b)=>rank(a)-rank(b)||(b.timed[0]||0)-(a.timed[0]||0)||a.order-b.order);
+    }
+    function assemble(gear,plan){
       const {initial,steps,book}=plan;
       const {active}=compact(gear,initial,st,s);
       const skillPlan=s.skillBudget?C.skillPlan(st,s,gear,initial.concat(steps)):null;
-      if(skillPlan&&!skillPlan.excess&&!skillPlan.conflicts.length)
-        active.skillSim={...active.skillSim,skills:{...active.skillSim.skills,
-          ...Object.fromEntries(skillPlan.entries.map(e=>[e.skill,e.value]))}};
+      applySkillPlan(active,skillPlan);
       const casts=initial.slice(),refresh=new Map();
       // Repeated refreshes often see exactly the same set of active snapshots.
       // Cache within one build. A changed power or duration is a different key.
@@ -576,8 +597,8 @@
         if(remaining!=null && remaining<=0)return {invalid:u.name+' が戦闘前に切れます。'};
         if(elapsed>0&&remaining==null)return {invalid:u.name+' の効果時間が不明です。'};
         if(s.sustained&&elapsed>0)row.sustainInitialSeconds=remaining;
-        const unit={...u,setup:u.setup.slice(),rows:[row],timed:[remaining],info:null,basis,step:index+1};
-        infoCache.set(unit,info(u));
+        const unit={...u,setup:u.setup===gear?gear.slice():u.setup,rows:[row],timed:[remaining],info:null,basis,step:index+1};
+        infoCache.set(row,info(u));
         casts.push(unit);
         if(s.sustained&&['refresh','normalCast'].includes(row.sustainMode))refresh.set(active.composite.length,unit);
         active.composite.push(row);
@@ -614,14 +635,14 @@
           const key=plan.steps.map(u=>u.order+'='+u.setup.map((e,k)=>e!==gear[k]?e?.key||'-':'').join(',')).join('|');
           if(used.has(key))continue;
           used.add(key);
-          const assembled=assemble(gear,buffs,plan);
+          const assembled=assemble(gear,plan);
           if(assembled.invalid){failure=assembled.invalid;continue;}
           yield assembled;
         }
       }
       if(failure)yield {invalid:failure};
     }
-    return {plans,setupAvailable};
+    return {plans,setupAvailable,info};
   }
   function equipmentInfo(row) {
     const effects=[extraStatsEffectText(row,'base'),equipmentEffectText(row)].flatMap(t=>t.split(' / ')).filter(Boolean);
@@ -632,34 +653,61 @@
       bonus+=(+row.equipBuffTechnicId===1266?' 被クリティカル関連':' 攻撃力・防御力関連')+'（発動条件・対象未確定のため未加算）';
     return {effects:[...new Set(effects)].join(' / '),bonus:bonus==='効果なし'?'':bonus};
   }
-  function present(result,s) {
-    if (!result) return null;
-    const {gear,stats,missing,reasons,suppressed,warnings,skillPlan}=result;
-    // Reuse proposal identities during search; expose the actual cast snapshots.
-    const buffs=result.casts||result.buffs;
-    const targetGear=s.castGear?.requires?gear.filter(e=>e&&s.castGear.requires.includes(e.grants))
-      .map(e=>({slot:C.slots[e.slot],name:e.name})):s.castGear?.setupGear;
-    const stack=new Map();
-    const selected=gear.filter(Boolean).sort((a,b)=>(a.index??Infinity)-(b.index??Infinity));
-    for (const e of selected) {
-      const row=C.materialize(e,s);
+  function presentGear(gear,s) {
+    // Resolve each stack in registration order, then show equipment by slot.
+    const keys=new Map(), winners=new Map();
+    for (const entry of orderedGear(gear)) {
+      const row=C.materialize(entry,s);
       if (!row.equipBuffEnabled) continue;
       const resolved=resolveEquipmentBuffRow(row);
-      e.stackKey=equipmentBuffStackKey(resolved);
-      if (e.stackKey && equipmentBuffHasEffect(resolved)) stack.set(e.stackKey,e);
+      const key=equipmentBuffStackKey(resolved);
+      keys.set(entry,key);
+      if (key && equipmentBuffHasEffect(resolved)) winners.set(key,entry);
     }
-    return {conflicts:result.conflicts,changes:replacements(gear,s),cost:result.cost,extra:result.extra,castBasis:result.castBasis,key:result.key,rank:result.rank,penalty:result.penalty,stats,elements:result.elements,missing,reasons,suppressed,warnings,skillPlan,targetOtherOnly:C.otherOnly(s.castPlanRule),castGear:s.castGear?{setupGear:targetGear,setupSetSlots:s.castGear.setupSetSlots,setupAssumed:s.castGear.setupAssumed,keepSetupGear:s.castGear.keepSetupGear}:null,ok:result.penalty===0,
-      gear:gear.filter(Boolean).map(e=>{
-        const row=C.materialize(e,s);
-        const latest=stack.get(e.stackKey);
-        return {key:e.key,slot:C.slots[e.slot],id:e.id,index:e.index,fixed:e.fixed,row,route:e.route,price:e.price,
-          info:e.info || (e.info=equipmentInfo(row)),duplicate:latest && latest!==e?C.slots[latest.slot]:''};
-      }),
-      buffs:buffs.slice().sort((a,b)=>(a.step||0)-(b.step||0)||a.order-b.order).map(u=>({
-        step:u.step,basis:u.basis,swap:u.setup?.flatMap((e,i)=>e!==gear[i]?[{slot:C.slots[i],name:e?.name||'',back:gear[i]?.name||'',id:e?.id}]:[]),
-        key:u.key,kind:u.kind,fixed:u.fixed,rows:u.rows,note:u.note,setupGear:u.setupGear,setupSetSlots:u.setupSetSlots,setupAssumed:u.setupAssumed,castRole:u.castRole,onlyOther:u.onlyOther,keepSetupGear:!!u.requires,
-        info:u.info || (u.info=u.rows.map(row=>[compositeEffectText(row),
-          ...(row.catalogNumeric?.pending||[]).map(p=>'未計算　'+p.name)].filter(Boolean).join(' ／ '))),indexes:u.indexes,timed:u.timed,incomplete:u.incomplete}))};
+    return gear.filter(Boolean).map(entry=>{
+      const {key,slot,id,index,fixed,route,price}=entry;
+      const row=C.materialize(entry,s);
+      const latest=winners.get(keys.get(entry));
+      const info=entry.info ??= equipmentInfo(row);
+      const duplicate=latest && latest!==entry ? C.slots[latest.slot] : '';
+      return {key,slot:C.slots[slot],id,index,fixed,row,route,price,info,duplicate};
+    });
+  }
+  function presentBuffs(buffs,gear) {
+    const byStep=(a,b)=>(a.step||0)-(b.step||0) || a.order-b.order;
+    return buffs.slice().sort(byStep).map(unit=>{
+      const {step,basis,key,kind,fixed,rows,note,setupGear,setupSetSlots,setupAssumed,
+        castRole,onlyOther,indexes,timed,incomplete}=unit;
+      const swap=unit.setup?.flatMap((entry,i)=>entry===gear[i] ? [] : [{
+        slot:C.slots[i],name:entry?.name||'',back:gear[i]?.name||'',id:entry?.id
+      }]);
+      const info=unit.info ??= rows.map(row=>[
+        compositeEffectText(row),
+        ...(row.catalogNumeric?.pending||[]).map(p=>'未計算　'+p.name)
+      ].filter(Boolean).join(' ／ '));
+      return {step,basis,swap,key,kind,fixed,rows,note,setupGear,setupSetSlots,setupAssumed,
+        castRole,onlyOther,keepSetupGear:!!unit.requires,info,indexes,timed,incomplete};
+    });
+  }
+  function presentCastGear(gear,target) {
+    if (!target) return null;
+    const {requires,setupSetSlots,setupAssumed,keepSetupGear}=target;
+    const setupGear=requires ? gear.filter(e=>e && requires.includes(e.grants))
+      .map(e=>({slot:C.slots[e.slot],name:e.name})) : target.setupGear;
+    return {setupGear,setupSetSlots,setupAssumed,keepSetupGear};
+  }
+  function present(result,s) {
+    if (!result) return null;
+    const {gear,conflicts,cost,extra,castBasis,key,rank,penalty,stats,elements,
+      missing,reasons,suppressed,warnings,skillPlan}=result;
+    return {
+      conflicts,changes:replacements(gear,s),cost,extra,castBasis,key,rank,penalty,stats,elements,
+      missing,reasons,suppressed,warnings,skillPlan,targetOtherOnly:C.otherOnly(s.castPlanRule),
+      castGear:presentCastGear(gear,s.castGear),ok:penalty===0,
+      gear:presentGear(gear,s),
+      // Proposal identities stay intact. Show the actual cast snapshots.
+      buffs:presentBuffs(result.casts||result.buffs,gear)
+    };
   }
   // Certified bound for additive primary objectives in smaller catalogs.
   // Derive it from normalized rows, never from the compact ordering hints.
@@ -724,16 +772,118 @@
     visit(0,base);
     return !stopped && !timeUp();
   }
+  async function prepareCastTarget(s) {
+    const fields={
+      'senki-kaihou':'flatAttack',berserk:'flatAttack',vigor:'flatAttack',
+      enlighten:'extraHit',quickening:'extraAvoid','spirit-guard':'extraAC',
+      'blood-rush':'extraHP','mind-rush':'extraMP','reviewed-manual-904':'flatMagic'
+    };
+    const rule=REVIEWED_BUFF_CATALOG_PHASE1.find(r=>r.id===s.castTarget);
+    const field=fields[s.castTarget],numeric=MOE_BUFF_NUMERIC_REGISTRATION;
+    if(!rule||(!field&&!s.castNumeric))throw Error('効果量を比較する技を選んでください。');
+    if(!numeric.ready(rule))await numeric.prepare(rule);
+    const evaluate=numeric.bindCast(rule);
+    if(!evaluate)throw Error('指定技の計算式を読み込めません。');
+    s.castPlanRule=rule;
+    const castGear=C.describeActivation({catalogRuleId:rule.id},{...s,forCastMeasure:true});
+    if(castGear.setupGear){
+      if(s.planCasts)castGear.requires=castGear.castRequires;
+      s.castGear={...castGear,setupAssumed:!castGear.requires&&castGear.setupAssumed,keepSetupGear:!!castGear.requires};
+    }
+    s.castId=rule.wikiRow.internalId;
+    s.castSkill=rule.skillLabel;
+    s.targetInfo=C.castInfo({catalogRuleId:rule.id});
+    if(s.planCasts&&s.world===1&&C.actionRestriction(s.castId,{...s,offense:false,techniqueAction:false}))
+      throw Error('指定した技をこの条件で使用できません。');
+    if(s.strictActivation&&s.targetInfo.condition)throw Error('指定技には '+s.targetInfo.condition+' が必要です。');
+    if(s.world===1 && s.castId===11228)throw Error('仙気解放はWar Ageでは無効です。');
+    s.evaluateCast=(active,m,elements,rows)=>{
+      const skill=+active.skillSim.skills[s.castSkill]||0;
+      const output=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',
+        // Per-element totals are authoritative, not additive with raw equipment
+        // or the weapon. Equipment rows still supply separately parsed skills.
+        resolvedCastElementPercents:elements,equipmentBuffRows:activeEquipment(rows,active.equipment)});
+      m.castBasis={skill:output.catalogNumeric?.activationSkill,magic:m.stats.magic,duration:buffDurationSeconds(output)};
+      return castValue(output);
+    };
+    const trialInput={skill:100,magic:100,world:s.world,casterEquipment:'own'};
+    try{
+      const base=castValue(evaluate(trialInput));
+      s.castMagicWeight=(castValue(evaluate({...trialInput,magic:150}))-base)/50;
+      for(const [element,name] of Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames)){
+        const bonus=castValue(evaluate({...trialInput,resolvedCastElementPercents:{[element]:10}}))-base;
+        if(bonus>epsilon){s.castElement='element:'+name+'属性';break;}
+      }
+    }catch{/* This hint is optional; the exact evaluation retains its own validation. */}
+    function castValue(output){
+      const numeric=output.catalogNumeric;
+      const v=s.castNumeric
+        ? (s.castMetric===s.castId+':duration'
+          ? numeric?.times?.find(t=>Number(t.definitionId)===Number(s.castId) && !t.conditional && t.seconds>0)?.seconds
+          : numeric?.applied.includes(s.castMetric) && String(s.castMetric).startsWith(String(s.castId)+':')
+            ? numeric.values.find(item=>item.id===s.castMetric && !item.estimated)?.value : undefined)
+        : output[field];
+      if(!Number.isFinite(v))throw Error('付与効果を算出できませんでした。');
+      return v;
+    }
+  }
+  function linkProviders(units,coverage,s,planner,providers) {
+    function skip(i,reason) {
+      units.splice(i,1);
+      if (!reason) return;
+      coverage.skipped++;
+      coverage.excludedByReason[reason]=(coverage.excludedByReason[reason]||0)+1;
+    }
+    if(s.castGear?.requires){
+      s.castGear.providers=providers(s.castGear.requires);
+      if(!C.setupRequirementsMet(s.castGear,s.castGear.providers))throw Error('比較対象の発動用装備が検索候補にありません。');
+    }
+    for (let i=units.length-1;i>=0;i--) {
+      const u=units[i];
+      if(planner&&u.castRole==='self'){
+        const info=planner.info(u);
+        u.stopsActions=castBlocksAll.has(info.id);u.stopsMagic=castBlocksMagic.has(info.id);u.isSpell=info.magic;
+      }
+      if(planner&&u.castRole==='self'&&(!u.indexes||s.strictActivation)&&!planner.setupAvailable(u)){
+        const reason='発動用の装備が候補にありません';
+        if(u.fixed)throw Error('固定Buff「'+u.name+'」の'+reason+'。');
+        skip(i,reason);
+        continue;
+      }
+      if (!u.requires) continue;
+      u.providers=providers(u.requires);
+      if (!C.setupRequirementsMet(u,u.providers)) {
+        if (u.fixed) throw Error('固定Buff「'+u.name+'」の発動に必要な装備がありません。'+u.note);
+        skip(i,u.indexes?null:'発動に必要な装備が候補にありません');
+      } else for (const e of u.providers) (e.grantees??=[]).push(u);
+    }
+  }
+  function enumerateSmall(pool,locked,fixedGear,fixed,free,evaluate,timeUp) {
+    // Full enumeration for small, constrained catalogs, including blank slots.
+    const gear=fixedGear.slice(), chosen=fixed.slice();
+    function subset(n) {
+      if (timeUp()) return;
+      if (n===free.length) {evaluate(gear,chosen);return;}
+      subset(n+1);
+      chosen.push(free[n]);subset(n+1);chosen.pop();
+    }
+    function equip(i) {
+      if (timeUp()) return;
+      if (i===gear.length) {subset(0);return;}
+      equip(i+1);
+      if (!locked.has(i)) {
+        for (const e of pool[i]) {gear[i]=e;equip(i+1);if (timeUp()) break;}
+        gear[i]=null;
+      }
+    }
+    equip(0);
+  }
   async function search(request,report=()=>{}) {
     const start=performance.now();
     const {policy={},npc={}}=request;
     const inputs={...request.inputs},cfg=request.settings;
-    if (Number.isFinite(cfg.targetCrit))inputs.targetCritBonusPct=cfg.targetCrit;
-    if (Number.isFinite(cfg.targetTaken)){
-      inputs.targetDamageTakenPct=cfg.targetTaken;
-      inputs.targetDamageTakenOnce=cfg.targetTakenOnce===true;
-    }
-    if (inputs.targetDamageTakenOnce && cfg.objectives.some(key=>key==='attackDps'||key==='sustainedDps'||key==='battleDamage'))
+    CATALOG_BUILD.applyTarget(inputs,cfg);
+    if (inputs.targetDamageTakenOnce && CATALOG_BUILD.mode(cfg.objectives).dps)
       throw Error('次の1ヒットのみの被ダメージ上昇はDPS比較に使えません。「対象へのデバフ」で解除してください。');
     if(cfg.action&&(cfg.objectives.includes('damage')||cfg.conditions?.some(c=>c.key==='damage'))){
       const action=MOE_TECHNIQUE_DAMAGE.get(cfg.action);
@@ -746,57 +896,7 @@
     state=st; // Isolated worker, never the editor state.
     g.MOE_NPC_EFFECT_SLOTS={getAcDelta:()=>npc.acDelta||0,getEvasionDelta:()=>npc.evasionDelta||0,getDamageTakenMultiplier:()=>npc.damageTakenMultiplier||1};
     const s=settingsFor(request.settings,st,inputs);
-    if(s.castTarget){
-      const fields={'senki-kaihou':'flatAttack',berserk:'flatAttack',vigor:'flatAttack',enlighten:'extraHit',quickening:'extraAvoid','spirit-guard':'extraAC','blood-rush':'extraHP','mind-rush':'extraMP','reviewed-manual-904':'flatMagic'};
-      const rule=REVIEWED_BUFF_CATALOG_PHASE1.find(r=>r.id===s.castTarget);
-      const field=fields[s.castTarget],numeric=MOE_BUFF_NUMERIC_REGISTRATION;
-      if(!rule||(!field&&!s.castNumeric))throw Error('効果量を比較する技を選んでください。');
-      if(!numeric.ready(rule))await numeric.prepare(rule);
-      const evaluate=numeric.bindCast(rule);
-      if(!evaluate)throw Error('指定技の計算式を読み込めません。');
-      s.castPlanRule=rule;
-      const castGear=C.describeActivation({catalogRuleId:rule.id},{...s,forCastMeasure:true});
-      if(castGear.setupGear){
-        if(s.planCasts)castGear.requires=castGear.castRequires;
-        s.castGear={...castGear,setupAssumed:!castGear.requires&&castGear.setupAssumed,keepSetupGear:!!castGear.requires};
-      }
-      s.castId=rule.wikiRow.internalId;
-      s.castSkill=rule.skillLabel;
-      s.targetInfo=C.castInfo({catalogRuleId:rule.id});
-      if(s.planCasts&&s.world===1&&C.actionRestriction(s.castId,{...s,offense:false,techniqueAction:false}))
-        throw Error('指定した技をこの条件で使用できません。');
-      if(s.strictActivation&&s.targetInfo.condition)throw Error('指定技には '+s.targetInfo.condition+' が必要です。');
-      if(s.world===1 && s.castId===11228)throw Error('仙気解放はWar Ageでは無効です。');
-      s.evaluateCast=(active,m,elements,rows)=>{
-        const skill=+active.skillSim.skills[s.castSkill]||0;
-        const output=evaluate({skill,magic:m.stats.magic,world:s.world,casterEquipment:'own',
-          // Per-element totals are authoritative, not additive with raw equipment
-          // or the weapon. Equipment rows still supply separately parsed skills.
-          resolvedCastElementPercents:elements,equipmentBuffRows:activeEquipment(rows,active.equipment)});
-        m.castBasis={skill:output.catalogNumeric?.activationSkill,magic:m.stats.magic,duration:buffDurationSeconds(output)};
-        return castValue(output);
-      };
-      const trialInput={skill:100,magic:100,world:s.world,casterEquipment:'own'};
-      try{
-        const base=castValue(evaluate(trialInput));
-        s.castMagicWeight=(castValue(evaluate({...trialInput,magic:150}))-base)/50;
-        for(const [element,name] of Object.entries(MOE_EQUIPMENT_BUFF_NUMERICS.elementNames)){
-          const bonus=castValue(evaluate({...trialInput,resolvedCastElementPercents:{[element]:10}}))-base;
-          if(bonus>epsilon){s.castElement='element:'+name+'属性';break;}
-        }
-      }catch{/* This hint is optional; the exact evaluation retains its own validation. */}
-      function castValue(output){
-        const numeric=output.catalogNumeric;
-        const v=s.castNumeric
-          ? (s.castMetric===s.castId+':duration'
-            ? numeric?.times?.find(t=>Number(t.definitionId)===Number(s.castId) && !t.conditional && t.seconds>0)?.seconds
-            : numeric?.applied.includes(s.castMetric) && String(s.castMetric).startsWith(String(s.castId)+':')
-              ? numeric.values.find(item=>item.id===s.castMetric && !item.estimated)?.value : undefined)
-          : output[field];
-        if(!Number.isFinite(v))throw Error('付与効果を算出できませんでした。');
-        return v;
-      }
-    }
+    if (s.castTarget) await prepareCastTarget(s);
     const baseResult=official(st,inputs,s),current=baseResult.stats;
     const currentElements=baseResult.elements || C.elementBoostPercents(baseResult.resolved.composite,baseResult.m,s);
     if (s.dps && s.critical && current.crit+s.targetCritPoints<100-epsilon) {
@@ -812,42 +912,11 @@
     report({phase:'候補を準備中',current,currentElements});
     const {pool,locked,staging}=C.equipmentPool(st,s,policy,progress);
     const {units,stats:coverage}=await C.externalPool(st,s,progress);
-    const planner=s.planCasts?prepPlanner(st,inputs,s,staging,locked,prepare):null;
-    const providers=new Map();
-    for (const group of pool) for (const e of group) if (e.grants) {
-      if (!providers.has(e.grants)) providers.set(e.grants,[]);
-      providers.get(e.grants).push(e);
-    }
-    if(s.castGear?.requires){
-      s.castGear.providers=s.castGear.requires.flatMap(id=>providers.get(id)||[]);
-      if(!C.setupRequirementsMet(s.castGear,s.castGear.providers))throw Error('比較対象の発動用装備が検索候補にありません。');
-    }
-    for (let i=units.length-1;i>=0;i--) {
-      const u=units[i];
-      if(planner&&u.castRole==='self'){
-        const info=C.castInfo(u.rows[0]);
-        u.stopsActions=castBlocksAll.has(info.id);u.stopsMagic=castBlocksMagic.has(info.id);u.isSpell=info.magic;
-      }
-      if(planner&&u.castRole==='self'&&(!u.indexes||s.strictActivation)&&!planner.setupAvailable(u)){
-        const reason='発動用の装備が候補にありません';
-        if(u.fixed)throw Error('固定Buff「'+u.name+'」の'+reason+'。');
-        units.splice(i,1);
-        coverage.skipped++;
-        coverage.excludedByReason[reason]=(coverage.excludedByReason[reason]||0)+1;
-        continue;
-      }
-      if (!u.requires) continue;
-      u.providers=u.requires.flatMap(id=>providers.get(id)||[]);
-      if (!C.setupRequirementsMet(u,u.providers)) {
-        if (u.fixed) throw Error('固定Buff「'+u.name+'」の発動に必要な装備がありません。'+u.note);
-        units.splice(i,1);
-        if (!u.indexes) {
-          coverage.skipped++;
-          const reason='発動に必要な装備が候補にありません';
-          coverage.excludedByReason[reason]=(coverage.excludedByReason[reason]||0)+1;
-        }
-      } else for (const e of u.providers) (e.grantees??=[]).push(u);
-    }
+    const providers=grantLookup(pool);
+    const planner=s.planCasts?prepPlanner({st,inputs,s,staging,locked,prepare,
+      findGrants:staging.every((list,i)=>list===pool[i])?providers:grantLookup(staging)
+    }):null;
+    linkProviders(units,coverage,s,planner,providers);
     const fixed=units.filter(u=>u.fixed),free=units.filter(u=>!u.fixed);
     const required=[...locked.values(),...fixed];
     for (const pin of s.pins || []) {
@@ -855,7 +924,7 @@
         throw Error('「'+pin.name+'」を固定できません。探索範囲、登録済みの除外、必要スキル、計算対応を確認してください。');
     }
     const fixedGear=C.slots.map((_,i)=>locked.get(i)||null);
-    if (fixedGear[0] && fixedGear[1] && (fixedGear[0].both || fixedGear[1].both))
+    if (handsConflict(fixedGear))
       throw Error('固定した両手武器と反対側の装備が競合しています。');
     const counts={equipment:pool.reduce((sum,list)=>sum+list.length,0),buffs:units.length,
       food:units.filter(u=>u.kind==='food').length,tech:units.filter(u=>u.kind==='tech').length,pets:units.filter(u=>u.kind==='pets').length,
@@ -892,9 +961,7 @@
         if(variant.invalid){if(!choice)miss(variant.invalid);continue;}
         const {active,casts,renew,cost=buy,extra=[]}=variant;
         const skillPlan=variant.skillPlan||(s.skillBudget||s.strictActivation?C.skillPlan(st,s,gear,casts):null);
-        if(!planner&&skillPlan&&!skillPlan.excess&&!skillPlan.conflicts.length)
-          active.skillSim={...active.skillSim,skills:{...active.skillSim.skills,
-            ...Object.fromEntries(skillPlan.entries.map(e=>[e.skill,e.value]))}};
+        if(!planner)applySkillPlan(active,skillPlan);
         if(s.minDuration>0&&casts.some(u=>u.timed.some(d=>!(d>=s.minDuration))))continue;
         const {m,stats,resolved,elements}=official(active,inputs,s,prepare(active.equipment,active.skillSim),renew);
         evaluated++;
@@ -947,24 +1014,7 @@
     let boundedComplete=false;
     notify(true);
     if (combinations<=1200) {
-      // Full enumeration for small, constrained catalogs, including blank slots.
-      const gear=fixedGear.slice(), chosen=fixed.slice();
-      function subset(n) {
-        if (timeUp()) return;
-        if (n===free.length) {evaluate(gear,chosen);return;}
-        subset(n+1);
-        chosen.push(free[n]);subset(n+1);chosen.pop();
-      }
-      function equip(i) {
-        if (timeUp()) return;
-        if (i===gear.length) {subset(0);return;}
-        equip(i+1);
-        if (!locked.has(i)) {
-          for (const e of pool[i]) {gear[i]=e;equip(i+1);if (timeUp()) break;}
-          gear[i]=null;
-        }
-      }
-      equip(0);
+      enumerateSmall(pool,locked,fixedGear,fixed,free,evaluate,timeUp);
     } else {
       // A self-cast value depends on equipment and has no independent additive bound.
       if (!s.planCasts && !s.limited && !s.skillBudget && !['own','mixed'].includes(s.tech) && !s.lane && combinations<=2**24 && counts.equipment+counts.buffs<=180 &&
@@ -982,7 +1032,7 @@
       comparison:Array.from(byChanges,([changes,r])=>({changes,unrestricted:changes>s.changeLimit,stats:r.stats,cost:r.cost,gear:replacements(r.gear,s)})),
       failure:valid.length?'':Array.from(failed).sort((a,b)=>b[1]-a[1])[0]?.[0]||'',
       boundedComplete,smallComplete:combinations<=1200 && !expired &&
-        !(planner&&(s.swapGear||units.filter(u=>u.castRole==='self'&&!u.indexes).length>1))};
+        !(planner&&(s.swapGear||units.filter(ownCast).length>1))};
   }
   g.MOECatalogSearch=Object.freeze({search,settingsFor,summarize,official});
 })(globalThis);

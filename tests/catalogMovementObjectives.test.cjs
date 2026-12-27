@@ -15,9 +15,25 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  await ctx.onmessage({data:{type:'init',id:1,scripts}});
  assert.equal(msgs.at(-1).type,'ready',msgs.at(-1).message);
  const c=ctx.MOECatalogCandidates;
+ const indexFile='src/data/generated/catalogOptimizerHints.json';
  if(process.argv.includes('--rebuild-index')){
-  fs.writeFileSync(path.join(root,'src/data/generated/catalogOptimizerHints.json'),JSON.stringify(c.buildIndex())+'\n');
+  // Ignore any previously loaded file, including a matching but stale cache.
+  c.initialize();
+  fs.writeFileSync(path.join(root,indexFile),JSON.stringify(c.buildIndex())+'\n');
+ }else{
+  assert.equal(msgs.at(-1).indexed,true,'worker skipped the bundled equipment hints');
  }
+ const index=JSON.parse(read(indexFile));
+ assert.equal(index.entries.length,ctx.equipmentCatalogItems().length);
+ assert.ok(index.bodies.length<index.entries.length);
+ assert.equal(c.useIndex(index),true);
+ // A bad row at the end of the file must never partially replace the cache.
+ const corrupt=row=>({...index,entries:[...index.entries.slice(0,-1),row]});
+ assert.equal(c.useIndex(corrupt([index.bodies.length])),false);
+ assert.equal(c.useIndex(corrupt([0,index.bonuses.length])),false);
+ assert.equal(c.useIndex(corrupt([0,null,[0]])),false);
+ assert.equal(c.useIndex({...index,revision:'old'}),false);
+ assert.ok(JSON.stringify(c.buildIndex())===JSON.stringify(index),'index round trip changed');
  const s=vm.runInContext('DEFAULT_STATE()',ctx);s.equipment=[];s.composite=[];
  s.skillSim.skills['集中力']=100;
  const raw={raceSelect:'newtar',str:100,spirit:100,speed:100,weaponDamage:10,weaponSkill:100,techMultiplier:1,atkCap:500};

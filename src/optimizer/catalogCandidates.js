@@ -441,24 +441,52 @@
     update(items.map(r=>[idOf(r),r.slot,r.armorClass,r.technicId,r.addStatuses,r.extraStats,r.equipBuff,r.buffRefs]));
     update(buffCatalogItems());
     for (const k of OPTIMIZER_RUNTIME_DATA_KEYS) if (k!=='MOE_SKILL_SIM_KNOWLEDGE') update(g[k]??null);
-    return 'v12-'+(sum>>>0);
+    return 'v13-'+(sum>>>0);
+  }
+  // Each row stores a body ID, then only the optional bonus ID and conflicts.
+  // Keep item order: identical stats do not make two items interchangeable.
+  function hintTable() {
+    const ids = new Map(), values = [];
+    function intern(value) {
+      const key = JSON.stringify(value);
+      if (!ids.has(key)) {
+        ids.set(key, values.length);
+        values.push(value);
+      }
+      return ids.get(key);
+    }
+    return {intern, values};
   }
   function buildIndex() {
-    return {revision:revision(),entries:items.map(item=>{
-      const h=getHint(item);
-      return [h.body,h.bonus,h.hard];
-    })};
+    const bodies = hintTable(), bonuses = hintTable();
+    const entries = items.map(item => {
+      const {body, bonus, hard} = getHint(item);
+      const row = [bodies.intern(body)];
+      if (bonus || hard.length) row.push(bonus ? bonuses.intern(bonus) : null);
+      if (hard.length) row.push(hard);
+      return row;
+    });
+    return {revision:revision(), bodies:bodies.values, bonuses:bonuses.values, entries};
   }
   function useIndex(data) {
-    if (data?.revision!==revision() || data.entries?.length!==items.length) return false;
-    const entries=new Map();
-    for (let i=0;i<items.length;i++) {
-      if (!Array.isArray(data.entries[i])) return false;
-      const [body,bonus,hard]=data.entries[i];
-      if (!body || !Array.isArray(hard) || (bonus && (!bonus.effects || !Array.isArray(bonus.groups)))) return false;
-      entries.set(idOf(items[i]),{body,bonus,hard});
+    if (data?.revision !== revision()) return false;
+    const {bodies, bonuses, entries} = data;
+    const stats = v => v && typeof v === 'object' && !Array.isArray(v) && Object.values(v).every(Number.isFinite);
+    const tags = v => Array.isArray(v) && v.every(tag => typeof tag === 'string');
+    const validId = (id, table) => Number.isInteger(id) && id >= 0 && id < table.length;
+    if (!Array.isArray(entries) || entries.length !== items.length ||
+        !Array.isArray(bodies) || !bodies.every(stats) ||
+        !Array.isArray(bonuses) || !bonuses.every(b => stats(b?.effects) && tags(b.groups) && (b.cost===0 || b.cost===1))) return false;
+    const next = new Map();
+    for (let i=0; i<items.length; i++) {
+      const row = entries[i];
+      if (!Array.isArray(row) || row.length > 3) return false;
+      const [base, extra=null, hard=[]] = row;
+      if (!validId(base, bodies) || (extra !== null && !validId(extra, bonuses)) || !tags(hard)) return false;
+      next.set(idOf(items[i]), {body:bodies[base], bonus:extra===null ? null : bonuses[extra], hard});
     }
-    hints=entries;
+    // Never replace a usable cache with an incomplete one.
+    hints = next;
     return true;
   }
   function skillOK(requirements, skills) {
@@ -603,8 +631,10 @@
     const prices=priceBook(s);
     const allowance=({craft:1,drop:2,either:3})[s.availability]||0;
     const original=slots.map(slot=>saved.findIndex(e=>e.enabled && e.slot===slot && equipmentCandidateHasData(e)));
-    const staging=slots.map(()=>[]);
-    s.originalGear=original.map(i=>i<0?null:{name:saved[i].name,index:i});
+    // A cast may temporarily use a different weapon or a slot that cannot
+    // change for combat. All other slots share the combat candidate list.
+    const staging=pool.map((list,i)=>s.planCasts && (s.changeLimit===0 || s.weapon && i<2) ? [] : list);
+    s.originalGear=original.map(i=>i<0?null:{name:saved[i].name});
     for (const row of saved) if (row.optimizerExcluded && row.catalogId) excluded.add(String(row.catalogId));
     function add(row,item,slot,origin,index,lock) {
       const i=slots.indexOf(slot), id=String(row?.catalogId || (item && idOf(item)) || '');
@@ -628,7 +658,6 @@
         (item.weaponReq || []).map(r=>r.name).filter(n=>OPTIMIZER_MAIN_WEAPON_SKILLS.includes(n));
       const setupOnly=s.weapon && isWeapon && !weaponSkills.includes(s.weapon);
       if(setupOnly && (fixed||!s.planCasts))return reject('武器種が一致しません。');
-      const cached = row;
       const weaponInfo = row || item;
       const hint = row ? equipmentHint(row,s) : (s.world===1 && s.movementGoal || MOE_EQUIPMENT_BUFF_NUMERICS.hasPeriod(item.technicId))
         ? equipmentHint(toRow(item,s,slots[i]),s) : getHint(item);
@@ -649,7 +678,7 @@
       // A proposal attaches request-specific score vectors. Keep the shared
       // catalog index immutable across searches with different objectives.
       const entry = {key,alias,id,slot:i,origin,index,fixed:!!fixed,body:base,bonuses:hint.bonus?[{...hint.bonus}]:[],hard:hint.hard,
-        row:cached, item, name:row?.name||item?.name, weapon:isWeapon, weaponSkills, skillRequirements:req,
+        row, item, name:row?.name||item?.name, weapon:isWeapon, weaponSkills, skillRequirements:req,
         price:row?0:prices.get(id)||0, existing:row&&original[i]===index, route:item?route(item):0,
         grants:row ? equipmentEffectId(row) : +item.technicId||0,
         both:isWeapon && (row ? optimizerWeaponUsesBothHands(row) : weaponSkills.includes('弓') || /2HAND|両手/i.test(item.weaponHand || item.equip || '')),
@@ -671,7 +700,7 @@
         entry.bonuses=[{...b,groups:[...b.groups,'pet-owner:'+group],effects:{...b.effects,petExp:boost.petExp[0]*100}}];
       }
       if (origin==='saved' && id) registered.add(i+':'+id);
-      if(s.planCasts)staging[i].push(entry);
+      if(staging[i]!==pool[i])staging[i].push(entry);
       if(setupOnly)return;
       if(s.changeLimit===0 && !entry.existing)return reject('変更可能な部位数が0です。');
       pool[i].push(entry);
@@ -700,12 +729,10 @@
       if (![...locked.values()].some(e=>e.id===id)) throw Error('カタログで固定した装備を使えません。'+(byId.get(id)?.name || id));
     }
     for (let i=0;i<pool.length;i++) {
-      if (locked.has(i)) pool[i]=[locked.get(i)];
-      else if (s.equipment==='current') pool[i]=[];
+      if (locked.has(i)) pool[i]=staging[i]=[locked.get(i)];
+      else if (s.equipment==='current') pool[i]=staging[i]=[];
     }
     if (s.weapon && !pool.slice(0,2).flat().some(e=>e.weaponSkills.includes(s.weapon))) throw Error(s.weapon+' の武器候補がありません。武器種・スキル・固定指定を確認してください。');
-    for(const [i,entry] of locked)staging[i]=[entry];
-    if(s.equipment==='current')for(let i=0;i<slots.length;i++)if(!locked.has(i))staging[i]=[];
     return {pool,locked,staging};
   }
   function buffKind(row) {
@@ -747,10 +774,11 @@
     }
     return activationGearIndex.get(key);
   }
-  function setupRequirementsMet(u,gear){
-    if(!u.requires)return true;
-    const matching=gear.filter(e=>e && u.requires.includes(e.grants));
-    return u.setupSetSlots?.length?u.setupSetSlots.every(slot=>matching.some(e=>slots[e.slot]===slot)):matching.length>0;
+  function setupRequirementsMet({requires,setupSetSlots},gear){
+    if(!requires)return true;
+    const grants=e=>e && requires.includes(e.grants);
+    if(!setupSetSlots?.length)return gear.some(grants);
+    return setupSetSlots.every(slot=>gear.some(e=>grants(e) && slots[e.slot]===slot));
   }
   function equipmentEffectId(row) {
     return row?.equipBuffEnabled ? Number(row.equipBuffTechnicId || String(row.equipBuffCatalogId||'').replace(/^technic-/,'')) : 0;
@@ -1020,7 +1048,7 @@
         const skillPinned=Number.isFinite(s.castOverrides?.[rule.id]?.skill)||Number.isFinite(skillProfile(s,rule,true));
         const evaluate=numeric.bindCast?.(rule);
         const magicPinned=Number.isFinite(s.castOverrides?.[rule.id]?.magic);
-        if(evaluate)selfCasts.set(row,{evaluate,skillPinned,magicPinned,rule});
+        if(evaluate)selfCasts.set(row,{evaluate,skillPinned,magicPinned});
       }
       add('rule:'+rule.id,[row],isFood(rule)?'food':'tech',null,false);
     }
