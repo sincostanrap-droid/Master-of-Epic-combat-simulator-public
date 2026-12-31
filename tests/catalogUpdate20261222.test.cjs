@@ -2,12 +2,12 @@ const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('nod
 const {context,json}=require('../tools/benchmark-optimizer.cjs');
 const path='src/data/generated/catalogUpdate20261222.generated.js';
 const data=require('../'+path);
-assert.deepEqual(data.equipment.map(e=>e.officialId).sort(),[23596,23598,23599,23600,23601,23605,23606]);
+assert.deepEqual(data.equipment.map(e=>e.officialId).sort(),[23595,23596,23598,23599,23600,23601,23605,23606,23607,23608]);
 for(const worker of [false,true]){
  const c=context(undefined,{catalog:true,worker});
  for(let i=0;i<2;i++)vm.runInContext(fs.readFileSync(path,'utf8'),c);
  const rows=c.equipmentCatalogItems(),get=id=>rows.find(r=>r.officialId===id);
- assert.equal(c.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2026-12-22');
+ assert.equal(c.MOE_EQUIPMENT_CATALOG_META.gameUpdateDate,'2027-01-01');
  for(const row of data.equipment)assert.equal(rows.filter(r=>r.officialId===row.officialId).length,1);
  for(const id of [23596,23598,23605,23606])assert(!get(id).catalogPreviewOnly);
  const towel=get(23601);
@@ -17,10 +17,24 @@ for(const worker of [false,true]){
  assert.deepEqual(json(sub.extraStats),{extraAC:10,extraMaxWeight:40});
  assert(sub.addStatuses.some(s=>s.name==='泳ぎ速度'&&s.value===10&&s.ignored));
  const head=get(23600);
- assert(head.catalogPreviewOnly);
+ assert(!head.catalogPreviewOnly);
  const equipment=ids=>ids.map(id=>({...c.catalogEquipmentToRow(get(id)),enabled:true}));
  const inputs={raceSelect:'newtar',str:100,spirit:100,weaponSkill:100,targetAC:0,targetEvasion:0,attackType:'attack',atkCap:500};
  const st=json(vm.runInContext("DEFAULT_STATE()",c));
+ const newYear={...st,equipment:equipment([23595,23607,23608,23600])};
+ const pre=c.computeMetrics(newYear,inputs);
+ const limitedNewYear=c.computeMetrics(newYear,{...inputs,equipmentBuffWorld:1});
+ assert.equal(pre.skillPlusTotals['回復魔法'],15);
+ assert.equal(pre.extraStats.extraDamageReducePct,10);
+ assert.equal(limitedNewYear.extraStats.extraDamageReducePct||0,0);
+ assert.equal(pre.extraStats.speed,10);
+ assert.equal(limitedNewYear.extraStats.extraMaxWeight,50);
+ assert(Math.abs(pre.dmgMultiplier-1.10)<1e-6);
+ assert.equal(limitedNewYear.dmgMultiplier,1);
+ const spell=c.MOE_TECHNIQUE_DAMAGE.selectionRecords.find(r=>r.family==='magic'&&r.calculationSupported!==false);
+ const cast=world=>c.computeMetrics(newYear,{...inputs,attackType:spell.key,equipmentBuffWorld:world});
+ assert.equal(cast(0).techniqueContext.magicPct,10);
+ assert.equal(cast(1).techniqueContext.magicPct,0);
  const normal=c.computeMetrics({...st,equipment:equipment([23599,23601])},inputs);
  const war=c.computeMetrics({...st,equipment:equipment([23599,23601])},{...inputs,equipmentBuffWorld:1});
  for(const [k,v] of Object.entries({speed:5,extraST:5,extraAC:10,extraMaxWeight:40})){
@@ -47,4 +61,4 @@ for(const worker of [false,true]){
  assert.equal(privatePreview.extraStats.extraST,10);
  assert.equal(privatePreview.extraStats.extraMP,10);
 }
-console.log('December 22 equipment: exact public stats, duplicate-load protection, correct slots, withheld entries, War Age baseline');
+console.log('New Year equipment: physical and magic effects, availability, duplicate loading, War Age');

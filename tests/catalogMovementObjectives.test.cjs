@@ -49,6 +49,7 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  const entries=ctx.equipmentCatalogItems();
  const gear=name=>{const i=entries.find(i=>i.name===name);assert.ok(i,name);return {...ctx.catalogEquipmentToRow(i),enabled:true}};
  const fin=gear('サブマリン フィン');const dress=gear('アクア マーメイド ドレス');
+ assert.equal(check([gear('スーパー ザブ')]).swimBonus,10);
  const ribbon=gear('マジカル リボン');
  assert.equal(check([fin,dress]).swimBonus,18);
  assert.equal(check([{...fin,enabled:false},dress]).swimBonus,10);

@@ -1902,6 +1902,9 @@
  // 274 modifies magic power. 275 is restricted to the named element.
  register([12623,13830,12611,12762,13478,13505,12779,13868,13994,14158,14427,14610,14430,14640],'魔法与ダメージ',10);
  register([13717],'魔法与ダメージ',15);
+ register([14830],'魔法与ダメージ',10);
+ register([14830],'dmgPct',10);
+ register([14768],'extraDamageReducePct',10);
  register([13081],'魔法与ダメージ',5);
  register([14301],'地属性',10);
  register([14258],'水属性',20);
@@ -2138,6 +2141,7 @@
  // Only lasting effects whose every component has 0x100 set and
  // 0x200 clear. Keep mixed-world rows for the component check below.
  const preOnly=new Set([
+  14768,14828,14830,
   8838,10472,
   1336,1337,1338,1397,1398,1399,2917,2968,3106,3107,3276,3358,3371,3466,3467,3468,3469,3470,
   3471,3472,3550,3583,3764,3765,3766,3767,3768,3769,3770,3771,3772,3774,3775,4041,4794,4795,

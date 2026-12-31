@@ -1,6 +1,6 @@
 # Master of Epic 戦闘シミュレーター
 
-**[ブラウザですぐ使う](https://sincostanrap-droid.github.io/Master-of-Epic-combat-simulator-public/)** · v1.25.1
+**[ブラウザですぐ使う](https://sincostanrap-droid.github.io/Master-of-Epic-combat-simulator-public/)** · v1.25.2
 
 Master of Epicの非公式ツールです。今の装備やBuffでどれくらいダメージが出るかを試したり、伸ばしたい数値から装備とBuffの組み合わせを探したりできます。インストールやログインは不要です。
 

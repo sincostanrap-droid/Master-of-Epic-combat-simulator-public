@@ -645,6 +645,9 @@
         if (fixed) throw Error('固定装備「'+(row?.name || item?.name || slot)+'」を使用できません。'+reason);
       }
       if (restricted(item)||restricted(row)) return reject('特殊用途の装備です。');
+      if (s.world!==1 && s.techniqueAction && s.offense &&
+          (id==='official-defense-23608' || +row?.equipBuffTechnicId===14828))
+        return reject('スーパー ザブ装備中は使用できる技が限られます。');
       if (i<0) return reject('不明な部位です。');
       if (row?.optimizerExcluded || excluded.has(id) || (enforce && policy[id]==='excluded') || banned.has(key) || (id && banned.has('item:'+id))) return reject('除外指定があります。');
       if(!row&&allowance&&!(route(item)&allowance))return reject('入手経路の条件外です。');

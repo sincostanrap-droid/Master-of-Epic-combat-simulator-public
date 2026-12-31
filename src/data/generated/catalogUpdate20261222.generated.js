@@ -1,6 +1,6 @@
 (function(root){'use strict';
  const data={
-  "date": "2026-12-22",
+  "date": "2027-01-01",
   "equipment": [
     {
       "catalogId": "official-defense-23606",
@@ -188,7 +188,7 @@
       "category": "defense",
       "categoryLabel": "防具/装飾",
       "name": "ロリィタ ヘッドドレス",
-      "info": "ロリィタ風の可愛らしいヘッドドレス\n公式キャンペーンの配布予定は12月29日。配布を確認するまで自動最適化の候補には含めません。",
+      "info": "ロリィタ風の可愛らしいヘッドドレス\n12月29日配布のキャンペーン装備。回復魔法の効果用スキル+15。バレンタイン ネックリボンと同じ効果で重複しません。",
       "slot": "装飾: 頭",
       "equip": "頭（装）",
       "equipGender": "ALL",
@@ -263,8 +263,7 @@
       "sourceSheetUrl": "",
       "fetchedAt": "2026-12-22T10:41:50.514914+00:00",
       "updatedAt": "2026-12-22T06:16:26.000000Z",
-      "verified": false,
-      "catalogPreviewOnly": true
+      "verified": false
     },
     {
       "catalogId": "official-defense-23599",
@@ -583,6 +582,246 @@
       "fetchedAt": "2026-12-22T10:41:50.327948+00:00",
       "updatedAt": "2026-12-22T06:16:29.000000Z",
       "verified": false
+    },
+    {
+      "catalogId": "official-defense-23595",
+      "id": "official-defense-23595",
+      "officialId": 23595,
+      "category": "defense",
+      "categoryLabel": "防具/装飾",
+      "name": "カガミモチ ローブ",
+      "info": "頭部を鏡餅の橙に見立てた装備\n物理・魔法の被ダメージを各10%軽減。待機モーションが変化します。",
+      "slot": "防具: 胴",
+      "equip": "胴（防）",
+      "equipGender": "ALL",
+      "equipRace": "ALL",
+      "itemType": "防具",
+      "requiredSkill": "着こなし",
+      "needLevel": 1,
+      "armorClass": 1.01,
+      "canMithrilEnhance": false,
+      "weaponDamage": 0,
+      "weaponAttackInterval": 0,
+      "weaponRange": 0,
+      "weaponType": "",
+      "weaponHand": "",
+      "requirements": [
+        {
+          "name": "着こなし",
+          "required": 1
+        }
+      ],
+      "weaponReq": [],
+      "technicId": 14768,
+      "addStatuses": [
+        {
+          "statusId": "5",
+          "name": "防御力",
+          "normalizedName": "防御力",
+          "statKey": "extraAC",
+          "statLabel": "AC",
+          "value": 9,
+          "mapped": true,
+          "ignored": false
+        }
+      ],
+      "addStatusText": "防御力 +9",
+      "unmappedAddStatuses": [],
+      "extraStats": {
+        "extraAC": 9
+      },
+      "buffRefs": [
+        "technic-14768"
+      ],
+      "equipBuff": {
+        "id": "technic-14768",
+        "name": "カガミモチのキモチ",
+        "info": "待機モーションが変化して、物理と魔法ダメージを10%軽減する\n※WarAgeでは効果がない"
+      },
+      "source": "official-idb",
+      "sourceUrl": "https://idb.moepic.com/items/defences/23595",
+      "sourceSheetUrl": "",
+      "fetchedAt": "2026-12-31T15:19:27.020Z",
+      "updatedAt": "2026-12-31T15:00:17.000000Z",
+      "verified": false
+    },
+    {
+      "catalogId": "official-defense-23607",
+      "id": "official-defense-23607",
+      "officialId": 23607,
+      "category": "defense",
+      "categoryLabel": "防具/装飾",
+      "name": "センターパート ルーズウェーブ ウィッグ",
+      "info": "緩やかなウェーブを描くロングヘアーのウィッグ\n※髪色が反映されます\n大入り福袋2027 年始限定。物理・魔法の与ダメージ各+10%。被弾時は50%の確率でSTが50回復します。回復抽選は計算対象外です。",
+      "slot": "防具: 頭",
+      "equip": "頭（防）",
+      "equipGender": "ALL",
+      "equipRace": "ALL",
+      "itemType": "防具",
+      "requiredSkill": "着こなし",
+      "needLevel": 26,
+      "armorClass": 4.8,
+      "canMithrilEnhance": false,
+      "weaponDamage": 0,
+      "weaponAttackInterval": 0,
+      "weaponRange": 0,
+      "weaponType": "",
+      "weaponHand": "",
+      "requirements": [
+        {
+          "name": "着こなし",
+          "required": 26
+        }
+      ],
+      "weaponReq": [],
+      "technicId": 14830,
+      "addStatuses": [
+        {
+          "statusId": "3",
+          "name": "攻撃力",
+          "normalizedName": "攻撃力",
+          "statKey": "attack",
+          "statLabel": "攻撃力",
+          "value": 5,
+          "mapped": true,
+          "ignored": false
+        },
+        {
+          "statusId": "7",
+          "name": "魔力",
+          "normalizedName": "魔力",
+          "statKey": "magic",
+          "statLabel": "魔力",
+          "value": 5,
+          "mapped": true,
+          "ignored": false
+        },
+        {
+          "statusId": "1",
+          "name": "最大HP",
+          "normalizedName": "最大HP",
+          "statKey": "extraHP",
+          "statLabel": "HP",
+          "value": 5,
+          "mapped": true,
+          "ignored": false
+        },
+        {
+          "statusId": "2",
+          "name": "最大MP",
+          "normalizedName": "最大MP",
+          "statKey": "extraMP",
+          "statLabel": "MP",
+          "value": 5,
+          "mapped": true,
+          "ignored": false
+        }
+      ],
+      "addStatusText": "攻撃力 +5\n魔力 +5\n最大HP +5\n最大MP +5",
+      "unmappedAddStatuses": [],
+      "extraStats": {
+        "attack": 5,
+        "magic": 5,
+        "extraHP": 5,
+        "extraMP": 5
+      },
+      "buffRefs": [
+        "technic-14830"
+      ],
+      "equipBuff": {
+        "id": "technic-14830",
+        "name": "フィフティ・フィフティ",
+        "info": "物理ダメージと魔法ダメージが10%ずつ増加して、ダメージを受けた際に50%の確率でスタミナが50回復する\n※WarAgeでは効果がない"
+      },
+      "source": "official-idb",
+      "sourceUrl": "https://idb.moepic.com/items/defences/23607",
+      "sourceSheetUrl": "",
+      "fetchedAt": "2026-12-31T15:19:27.284Z",
+      "updatedAt": "2026-12-31T15:00:17.000000Z",
+      "verified": false
+    },
+    {
+      "catalogId": "official-defense-23608",
+      "id": "official-defense-23608",
+      "officialId": 23608,
+      "category": "defense",
+      "categoryLabel": "防具/装飾",
+      "name": "スーパー ザブ",
+      "info": "イクシオンをモチーフにデザインされた昔から愛される名車\n新聞配達から郵便配達まで数々の場面で大活躍\n大入り福袋2027 年始限定。特定の技以外は使用不可。専用技「フル スロットル」が使用可能になります。装備本体の移動速度・泳ぎ速度・最大重量を計算し、Buffによる追加の速度上昇とユグの加護は表示のみです。",
+      "slot": "装飾: 腰",
+      "equip": "腰（装）",
+      "equipGender": "ALL",
+      "equipRace": "ALL",
+      "itemType": "防具",
+      "requiredSkill": "着こなし",
+      "needLevel": 1,
+      "armorClass": 0,
+      "canMithrilEnhance": false,
+      "weaponDamage": 0,
+      "weaponAttackInterval": 0,
+      "weaponRange": 0,
+      "weaponType": "",
+      "weaponHand": "",
+      "requirements": [
+        {
+          "name": "着こなし",
+          "required": 1
+        }
+      ],
+      "weaponReq": [],
+      "technicId": 14828,
+      "addStatuses": [
+        {
+          "statusId": "14",
+          "name": "最大重量",
+          "normalizedName": "最大重量",
+          "statKey": "extraMaxWeight",
+          "statLabel": "最大重量",
+          "value": 50,
+          "mapped": true,
+          "ignored": false
+        },
+        {
+          "statusId": "15",
+          "name": "移動速度",
+          "normalizedName": "移動速度",
+          "statKey": "speed",
+          "statLabel": "移動速度",
+          "value": 10,
+          "mapped": true,
+          "ignored": false
+        },
+        {
+          "statusId": "70",
+          "name": "泳ぎ速度",
+          "normalizedName": "泳ぎ速度",
+          "statKey": "",
+          "statLabel": "泳ぎ速度（水中移動のみ）",
+          "value": 10,
+          "mapped": false,
+          "ignored": true
+        }
+      ],
+      "addStatusText": "最大重量 +50\n移動速度 +10\n泳ぎ速度 +10",
+      "unmappedAddStatuses": [],
+      "extraStats": {
+        "extraMaxWeight": 50,
+        "speed": 10
+      },
+      "buffRefs": [
+        "technic-14828"
+      ],
+      "equipBuff": {
+        "id": "technic-14828",
+        "name": "スーパー ザブ",
+        "info": "特定の技以外使用できなくなるが、移動速度を大幅に上昇してユグの加護を得る\n専用技『 フル スロットル 』が使用可能\n※WarAgeでは効果はない"
+      },
+      "source": "official-idb",
+      "sourceUrl": "https://idb.moepic.com/items/defences/23608",
+      "sourceSheetUrl": "",
+      "fetchedAt": "2026-12-31T15:19:27.410Z",
+      "updatedAt": "2026-12-31T15:00:17.000000Z",
+      "verified": false
     }
   ],
   "buffs": [
@@ -710,6 +949,60 @@
       ],
       "parsedStats": {},
       "conflictGroup": "technic-14769",
+      "verified": false
+    },
+    {
+      "catalogId": "technic-14768",
+      "id": "technic-14768",
+      "officialTechnicId": 14768,
+      "name": "カガミモチのキモチ",
+      "info": "待機モーションが変化して、物理と魔法ダメージを10%軽減する\n※WarAgeでは効果がない",
+      "source": "official-idb",
+      "sourceSheetUrl": "",
+      "sourceEquipmentIds": [
+        "23595"
+      ],
+      "sourceEquipmentNames": [
+        "カガミモチ ローブ"
+      ],
+      "parsedStats": {},
+      "conflictGroup": "technic-14768",
+      "verified": false
+    },
+    {
+      "catalogId": "technic-14830",
+      "id": "technic-14830",
+      "officialTechnicId": 14830,
+      "name": "フィフティ・フィフティ",
+      "info": "物理ダメージと魔法ダメージが10%ずつ増加して、ダメージを受けた際に50%の確率でスタミナが50回復する\n※WarAgeでは効果がない",
+      "source": "official-idb",
+      "sourceSheetUrl": "",
+      "sourceEquipmentIds": [
+        "23607"
+      ],
+      "sourceEquipmentNames": [
+        "センターパート ルーズウェーブ ウィッグ"
+      ],
+      "parsedStats": {},
+      "conflictGroup": "technic-14830",
+      "verified": false
+    },
+    {
+      "catalogId": "technic-14828",
+      "id": "technic-14828",
+      "officialTechnicId": 14828,
+      "name": "スーパー ザブ",
+      "info": "特定の技以外使用できなくなるが、移動速度を大幅に上昇してユグの加護を得る\n専用技『 フル スロットル 』が使用可能\n※WarAgeでは効果はない",
+      "source": "official-idb",
+      "sourceSheetUrl": "",
+      "sourceEquipmentIds": [
+        "23608"
+      ],
+      "sourceEquipmentNames": [
+        "スーパー ザブ"
+      ],
+      "parsedStats": {},
+      "conflictGroup": "technic-14828",
       "verified": false
     }
   ],
