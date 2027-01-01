@@ -6,7 +6,10 @@
   const slots = EQUIPMENT_SLOTS.map(e => e.slot);
   const idOf = item => String(item.catalogId || item.id || '');
   const optionsFor = item => catalogEquipmentSlots(item);
-  const buffId = row => row.catalogRuleId || '';
+  // Match legacy registrations without rewriting their stored IDs or pin keys.
+  const buffId = row => row.catalogRuleId || (family(row) ? '' :
+    (+row.clientBuffDefinitionId ? rulesByDefinition.get(+row.clientBuffDefinitionId) :
+      rulesByName.get(techniqueRequirementName(row.name)))?.id || '');
   const petId = row => MOE_PET_PARTY.isPet(row) ? row.catalogInputs.petId : '';
   const family = row => row.catalogInputs?.petFamily || petId(row);
   const isFood = rule => rule?.category === '食べ物Buff';
@@ -23,7 +26,7 @@
       const key=techniqueRequirementName(r.name);
       if(!key)continue;
       if(!rulesByName.has(key))rulesByName.set(key,r);
-      else if(rulesByName.get(key)?.wikiRow?.internalId!==r.wikiRow?.internalId)rulesByName.set(key,null);
+      else if(!r.wikiRow?.internalId||rulesByName.get(key)?.wikiRow?.internalId!==r.wikiRow?.internalId)rulesByName.set(key,null);
     }
     numericPages = new Map(MOE_COMBAT_CATALOG_INDEX.entries.map(e => [e.key,e.page]));
     const ids = new Map();
@@ -1001,7 +1004,7 @@
     saved.forEach((row,i)=>{
       // One pet produces an indivisible package. Excluding any member
       // prevents reintroducing the same family through catalog variants.
-      const key=petId(row)?'pet:'+petId(row):'b:'+i+':'+encodeURIComponent(buffId(row)||row.name||'');
+      const key=petId(row)?'pet:'+petId(row):'b:'+i+':'+encodeURIComponent(row.catalogRuleId||row.name||'');
       if (!groups.has(key)) groups.set(key,[]);
       groups.get(key).push(i);
       if (buffId(row)) used.add(buffId(row));

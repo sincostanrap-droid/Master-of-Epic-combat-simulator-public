@@ -175,6 +175,21 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  };
  const getCandidate=(pool,id)=>pool.units.find(u=>u.rows[0].catalogRuleId===id);
  const poolAll=await c.externalPool(roleActor,ctx.MOECatalogSearch.settingsFor(roleSettings,roleActor,raw),()=>{});
+ // Legacy registrations have no catalog ID. Keep the saved row and its pin key.
+ const legacy=[['擬竜','giryu'],['レイジ ドライブ','rage-drive'],['絶断','zetsudan']];
+ const registered={...roleActor,composite:legacy.map(([name],i)=>({name,enabled:true,dmgPct:10,fixed:i===0,excluded:i===2}))};
+ const before=JSON.stringify(registered.composite);
+ const dedup=await c.externalPool(registered,ctx.MOECatalogSearch.settingsFor(roleSettings,registered,raw),()=>{});
+ for(const [i,[name,id]] of legacy.entries()){
+   assert.ok(getCandidate(poolAll,id),id);
+   const matches=dedup.units.filter(u=>u.identity===id||u.rows[0].name===name);
+   assert.equal(matches.length,i===2?0:1,name);
+   if(i===2)continue;
+   assert.equal(matches[0].identity,id);
+   assert.equal(matches[0].key,'b:'+i+':'+encodeURIComponent(name));
+   if(!i)assert.ok(matches[0].fixed);
+ }
+ assert.equal(JSON.stringify(registered.composite),before);
  const selfTheory=getCandidate(poolAll,'berserk');
  const externalTheory=getCandidate(poolAll,'keen-edge');
  assert.ok(selfTheory&&externalTheory);
