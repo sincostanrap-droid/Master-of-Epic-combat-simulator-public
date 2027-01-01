@@ -491,7 +491,7 @@
   }
   function displayProfile() {
     find('Import').hidden=source!=='import';
-    find('Run').disabled=source==='import' && !imported;
+    find('Advice').disabled=find('Run').disabled=source==='import' && !imported;
     if (source==='import') {
       text('Profile',imported?'読込構成　'+imported.state.skillSim.weaponSkill+' '+fmt(+imported.state.skillSim.skills[imported.state.skillSim.weaponSkill]||0,1):'構成の読込待ち');
       text('SourceNote','ファイル内の固定・除外と保存時の入力値を使用。現在のカタログ指定やNPC補正は引き継ぎません。');
@@ -766,7 +766,7 @@
     busy=on;
     find('Fields').disabled=on;
     find('Budget').disabled=on;
-    find('Run').hidden=on;
+    find('Advice').hidden=find('Run').hidden=on;
     find('Stop').hidden=!on;
     find('Progress').hidden=!on;
     clearInterval(timer);
@@ -783,7 +783,7 @@
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20270101-long-search',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20270101-advice',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -862,6 +862,13 @@
       return;
     }
     if (data.id!==serial || !busy) return;
+    if (data.advice) {
+      finish('構成改善提案の比較が完了しました。');
+      text('Diagnostics','Buff・スキルの評価 '+data.advice.evaluated.toLocaleString()+'回 ／ 各種最大5案・最適性は未確定');
+      drawAdvice(data.advice,data.current);
+      if(JSON.stringify(snapshot())!==JSON.stringify(request))markStale();
+      return;
+    }
     if (data.current) current=data.current;
     if (data.currentElements) currentElements=data.currentElements;
     if (data.type==='progress' && data.counts) startPeer(data);
@@ -912,7 +919,42 @@
     // head must not change registration order after a visit to another tab.
     instance.postMessage({id:serial,type:'init',scripts:scripts()});
   }
-  function run(event) {
+  function drawAdvice(a,before) {
+    const k=a.key,base=stat(before,k), f=v=>format(k,v);
+    const signed=(key,v)=>(v>0?'+':'')+format(key,v);
+    const card=r=>{
+      const move=r.gear?r.gear.length+'部位　'+r.gear.map(x=>x.slot+'　'+(x.from||'空き')+' → '+(x.to||'外す')).join(' ／ '):
+        (r.remove.join(' ＋ ')||'空き枠')+' → '+(r.add.join(' ＋ ')||'外す');
+      const edits=r.edits?.map(e=>e.skill+' '+fmt(e.from,1)+' → '+fmt(e.to,1)).join(' ／ ');
+      if(!r.stats)return '<div class="coChange">'+esc(move)+'<div>目標の計算条件を満たさなくなります</div></div>';
+      const now=stat(r.stats,k), diff=now-base;
+      const pct=base && Math.abs(diff)>1e-6?'（'+(diff>0?'+':'')+(diff/Math.abs(base)*100).toFixed(2)+'%）':'';
+      const side=['hp','mp','st','attack','magic','hit','avoid','ac','crit','delay','shortening','slots']
+        .filter(x=>x!==k&&Number.isFinite(r.stats[x])&&Number.isFinite(before[x])&&format(x,r.stats[x])!==format(x,before[x]))
+        .map(x=>label(x)+' '+signed(x,r.stats[x]-before[x]));
+      return '<div class="coChange"><div><b>'+esc(move)+'</b>'+
+        (edits?'<div>'+esc(edits)+'</div>':'')+
+        (r.notes?.length?'<div class="coNote">'+esc(r.notes.join(' ／ '))+'</div>':'')+
+        (side.length?'<div class="coNote">'+esc(side.join(' ／ '))+'</div>':'')+
+        (r.invalid?'<div>必須条件または発動条件を満たしません</div>':'')+
+        '</div><div class="coGain"><b>'+esc(f(now))+'</b><br>'+
+        (Math.abs(diff)<1e-6?'目標値は同じ':esc(signed(k,diff)+pct))+'</div></div>';
+    };
+    const section=(title,rows,empty)=>'<section class="coPanel"><h3>'+title+'</h3>'+
+      (rows.length?rows.map(card).join(''):'<p class="coNote">'+empty+'</p>')+'</section>';
+    const none='確認した範囲では、条件を満たして第1目標が改善する案はありません。';
+    const notes=[...a.diagnostics,...a.warnings];
+    find('Results').innerHTML='<section class="coPanel coAdviceSummary"><h3>構成改善提案</h3><div class="coFocus"><div>現在の'+esc(label(k))+
+      '　<strong>'+esc(f(base))+'</strong></div><div>素スキル '+fmt(a.total,1)+' / '+a.cap+'　Buff '+before.slots+'枠</div></div>'+
+      '<p>各案は比較元からの差です。増減は合算できません。装備は部位数別、Buffの2件交換は有望な候補に絞って比較します。</p>'+
+      (notes.length?'<ul>'+notes.map(n=>'<li>'+esc(n)+'</li>').join('')+'</ul>':'')+'</section>'+
+      section('自己Buffだけ変更',a.single,none)+section('Buffを2つ入れ替え',a.pair,none)+
+      section('今のBuffを1つ外した場合',a.loss,'外せる技・魔法のBuffがありません。')+
+      section('装備だけ変更（変更部位数別）',a.equipment,a.gearOff?'現在の設定では装備変更なしです。':none)+
+      section('素スキルを10ポイント以内で変更',a.training,none)+
+      '<section class="coPanel coNote">新しい自己Buffは現在装備での発動を確認し、発動時の魔力を自動計算します。使用中のBuffは保存時の効果量を維持します。食べ物・ペット・外部専用支援は交換しません。スキルは空きから優先し、不足分は持久力・知能・生命力・着こなし・攻撃回避・呪文抵抗力のいずれかから移します。技の習得や消耗品の所持は確認できません。<p>装備や支援をまとめて変更したい場合は、変更上限を空欄にして「構成を探す」を実行してください。</p></section>';
+  }
+  function run(event,advice=false) {
     event.preventDefault();
     if (busy) return;
     try {
@@ -931,11 +973,11 @@
       found=[];upgrades=[];active=0;current=null;currentElements=null;
       find('Coverage').hidden=true;
       find('Stale').hidden=true;find('Status').classList.remove('coError');
-      text('Diagnostics','条件を満たした案は探索中にも表示します。');
+      text('Diagnostics',advice?'第1目標で比較します。探索は最大30秒＋準備時間です。':'条件を満たした案は探索中にも表示します。');
       text('Status',ready?'候補を準備中…':'計算データを読み込み中…');
       setBusy(true);
       resting();
-      pending={type:'run',id:++serial,request:workerRequest()};
+      pending={type:'run',id:++serial,request:workerRequest(advice?{advice:true,skillBudget:false}:undefined)};
       startWorker();send();
       const panel=root.querySelector('.coStatusPanel'), top=panel.getBoundingClientRect().top;
       if (top<88 || top>innerHeight-140) panel.scrollIntoView({block:'start'});
@@ -1028,6 +1070,7 @@
       .flatMap(([id,name])=>Array.from({length:5},(_,i)=>opt(Number(id)*10+i+1,name+' +'+(i+1)+'（+'+2*(i+1)+'%）'))).join('');
     find('CastQuery').oninput=queueCastSearch;
     find('Form').onsubmit=run;
+    find('Advice').onclick=e=>run(e,true);
     find('TimePresets').onclick=e=>{
       const seconds=e.target.dataset.seconds;
       if(!seconds)return;
@@ -1069,7 +1112,7 @@
     if (!initialized) init();
     displayProfile();
     refreshControls();
-    if (!found.length && !busy) resting();
+    if (!found.length && !busy && !find('Results').querySelector('.coAdviceSummary')) resting();
     if (!busy && request && JSON.stringify(request)!==JSON.stringify(snapshot())) markStale();
     if (!worker && !request) {
       try { startWorker(); } catch(error) { fail(error.message); }

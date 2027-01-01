@@ -53,6 +53,15 @@
   border-top:1px solid var(--co-line);border-radius:0 0 14px 14px;position:sticky;bottom:0;z-index:2}
 #catalogOptimizer .coActions label {margin:0;width:94px}
 #catalogOptimizer .coActions button {background:var(--co-blue);color:#fff;border:0;flex:1;font-size:15px;padding:10px}
+#catalogOptimizer #coAdvice {background:#12695e}
+#catalogOptimizer .coChange {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;font-size:14px;border-top:1px solid var(--co-line);padding:12px 0;overflow-wrap:anywhere}
+#catalogOptimizer .coGain {text-align:right;font-variant-numeric:tabular-nums;color:var(--co-blue)}
+@media(max-width:600px){
+  #catalogOptimizer .coActions {flex-wrap:wrap;gap:6px}
+  #catalogOptimizer .coActions label {width:100%}
+  #catalogOptimizer .coChange {grid-template-columns:1fr}
+  #catalogOptimizer .coGain {text-align:left}
+}
 #catalogOptimizer #coRun:hover {background:#204f91}
 #catalogOptimizer #coStop {background:#933f38}
 #catalogOptimizer .coOutcome,#catalogOptimizer #coResults {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}

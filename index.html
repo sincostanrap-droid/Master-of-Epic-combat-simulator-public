@@ -66,7 +66,7 @@ MoE固有の主な仮定:
   <!-- __MOE_SKILL_UI_FINAL_COMPOUND_SHIP_CLEANUP_V6__: skill knowledge panel hidden; compound ship button lives in toolbar -->
 <link rel="stylesheet" href="./styles/catalogWorkspace.css?v=20261007-weapon-destination">
 <link rel="stylesheet" href="./styles/settingsCompact.css?v=20261009-rotation-target">
-<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20261227-catalog-plan1">
+<link rel="stylesheet" href="./styles/catalogOptimizer.css?v=20270101-advice">
 </head>
 <body>
 <h1>Master of Epic 戦闘シミュレーター</h1>
@@ -1883,6 +1883,7 @@ MoE固有の主な仮定:
         </fieldset>
         <div class="coActions">
           <label>探索時間<select id="coBudget"><option value="3">3秒</option><option value="10" selected>10秒</option><option value="30">30秒</option><option value="60">1分</option><option value="180">3分</option><option value="300">5分</option><option value="600">10分</option><option value="1800">30分</option><option value="-1">無制限（手動停止）</option></select></label>
+          <button id="coAdvice" type="button" title="比較元から自己Buff・装備・素スキルを少し変えた場合の差を調べます">構成改善提案</button>
           <button id="coRun" type="submit">構成を探す</button>
           <button id="coStop" type="button" hidden>停止する</button>
         </div>
@@ -2071,6 +2072,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20270101-long-search" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20270101-advice" defer></script>
 </body>
 </html>

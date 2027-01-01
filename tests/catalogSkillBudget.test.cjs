@@ -146,6 +146,35 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
  const elementsSt=structuredClone(base);
  for(const skill of Object.keys(elementsSt.skillSim.skills))elementsSt.skillSim.skills[skill]=100;
  const raw={raceSelect:'newtar',str:100,spirit:100,speed:100,weaponDamage:10,weaponSkill:100,techMultiplier:1,atkCap:500};
+ // Compare against an unchanged, full skill budget and a fixed buff.
+ {
+   const actor=structuredClone(base);
+   for(const skill of Object.keys(actor.skillSim.skills))actor.skillSim.skills[skill]=0;
+   Object.assign(actor.skillSim.skills,{'筋力':100,'生命力':100,'知能':50,'持久力':100,'精神力':100,'戦闘技術':100,'強化魔法':100,'神秘魔法':100,'料理':100});
+   actor.composite=['固定','入替A','入替B'].map((name,i)=>({enabled:true,fixed:!i,name,slot:true,flatMagic:1}));
+   const original=JSON.stringify(actor);
+   const settings={advice:true,budget:10,objectives:['attack'],equipment:'current',planCasts:true};
+   const advise=options=>ctx.MOECatalogSearch.search({state:actor,inputs:{...raw,attackType:'attack'},settings:{...settings,...options}});
+   const {advice:a,current}=await advise({});
+   assert.deepEqual(Array.from(a.loss,x=>x.remove[0]),['入替A','入替B']);
+   assert.ok(a.single.length&&a.pair.length&&a.training.length);
+   for(const r of [...a.single,...a.pair,...a.training]){
+     assert.ok(r.delta>0&&!r.invalid&&!r.remove.includes('固定'));
+     assert.equal(r.delta,r.stats.attack-current.attack);
+     assert.equal(Math.round(r.edits.reduce((sum,e)=>sum+e.to-e.from,0)*10),0);
+   }
+   assert.ok(a.training.some(r=>r.stats.st<current.st||r.stats.hp<current.hp||r.stats.mp<current.mp));
+   assert.equal(a.equipment.length,0);
+   const full=await advise({maxSlots:3});
+   assert.ok(full.advice.single.some(x=>x.remove.length&&x.add.length));
+   assert.ok(full.advice.single.every(x=>x.stats.slots<=3));
+   const protectedRow=await advise({pins:[{key:'b:1:'+encodeURIComponent('入替A')}],excluded:['rule:berserk']});
+   assert.deepEqual(Array.from(protectedRow.advice.loss,x=>x.remove[0]),['入替B']);
+   assert.ok(!protectedRow.advice.single.some(r=>r.add.includes('バーサーク')));
+   const banned=await advise({excluded:['rule:berserk'],conditions:[{key:'attack',op:'gte',value:99999}]});
+   assert.equal(banned.advice.single.length+banned.advice.pair.length+banned.advice.training.length,0);
+   assert.equal(JSON.stringify(actor),original);
+ }
  async function castCandidate(tech,castElements) {
    const settings=ctx.MOECatalogSearch.settingsFor({tech,castElements,casterSkill:100,casterMagic:100,ownMagic:100,food:'none',pets:'none',completeOnly:false},elementsSt,raw);
    const pool=await c.externalPool(elementsSt,settings,()=>{});

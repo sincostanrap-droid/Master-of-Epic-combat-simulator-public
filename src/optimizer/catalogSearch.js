@@ -879,6 +879,161 @@
     }
     equip(0);
   }
+  // Assess changes against the same snapshot, never against a previous suggestion.
+  async function improvements(request,st,inputs,s,base,report) {
+    const key=s.objectives[0], before=base.stats, start=value(before,key);
+    if(s.castTarget || s.sustained)throw Error('改善提案では第1目標にアタックDPS、1回のダメージ、能力値などを選んでください。更新や指定Buffの比較は通常探索で利用できます。');
+    if(!Number.isFinite(start))throw Error('比較元の値を計算できません。武器・弾・クリティカル率と目標を確認してください。');
+    const direction=sign(key), policy=request.policy||{}, skills=st.skillSim.skills;
+    const total=Object.values(skills).reduce((n,v)=>n+Math.round(v*10),0), cap=Math.min(850,st.skillSim.cap||850);
+    const warnings=[],loss=[],single=[],pair=[],training=[],equipment=[], diagnostics=[];
+    const current={...s,equipment:'current',tech:'current',food:'current',pets:'current',strictActivation:false,
+      skillBudget:false,changeLimit:null,strictGear:true,minDuration:0,completeOnly:false};
+    const {locked}=C.equipmentPool(st,current,policy,()=>{});
+    const gear=C.slots.map((_,i)=>locked.get(i)||null);
+    const active=(await C.externalPool(st,current,()=>{})).units;
+    if(active.flatMap(u=>u.rows).length!==normalizeCompositeRows(st.composite).filter(r=>r.enabled&&!r.excluded).length)
+      throw Error('使用中のBuffと除外・発動条件が一致しません。比較元を確認してください。');
+    const pinned=new Set((s.pins||[]).map(p=>p.key));
+    const protectedUnit=u=>pinned.has(u.key)||pinned.has(u.alias)||u.rows.some(r=>r.fixed);
+    if([...pinned].some(k=>![...locked.values(),...active].some(u=>u.key===k||u.alias===k)) ||
+      Object.entries(policy).some(([id,v])=>v==='fixed'&&!gear.some(e=>e?.id===id)||v==='excluded'&&gear.some(e=>e?.id===id)))
+      throw Error('比較元と固定・除外が一致しません。現在の構成か指定を確認してください。');
+    const fixed=active.filter(protectedUnit);
+    const removable=active.filter(u=>u.kind==='tech'&&!protectedUnit(u)&&!u.onlyOther&&!u.rows[0].catalogInputs?.receivedEffect);
+    const setup={...s,tech:'own',strictActivation:true,strictGear:true,skillBudget:true,autoMagic:true,swapGear:false,
+      skillProfiles:{},castOverrides:{},castElements:{},food:'none',pets:'none',receivedEffects:false,pins:[]};
+    // Resolve new casts from the catalog even when a disabled registration
+    // stores an old snapshot. Explicit exclusions and fixed OFF still win.
+    const disabled=normalizeCompositeRows(st.composite);
+    const barred=new Set(s.excluded||[]);
+    for(const [i,r] of disabled.entries()){
+      const k='b:'+i+':'+encodeURIComponent(r.catalogRuleId||r.name||'');
+      if(r.enabled||r.excluded||r.fixed||barred.has(k)){
+        const id=C.buffIdentity(r);
+        if(id)barred.add('rule:'+id);
+      }
+    }
+    setup.excluded=[...barred];
+    const additions=(await C.externalPool({...st,composite:[]},setup,()=>{})).units
+      .filter(u=>u.kind==='tech'&&u.castRole==='self'&&!u.incomplete&&C.setupRequirementsMet(u,gear));
+    const prep=prepareEquipment(st), execute=castRunner({inputs,s:setup,prepare:prep},u=>C.castInfo(u.rows[0]));
+    const crit=+base.m.extraStats.extraCritRatePct+s.targetCritPoints;
+    if(crit>100)diagnostics.push('クリティカル率が上限を '+(crit-100).toFixed(1)+'ポイント超過（対象補正込み）');
+    const attack=base.m.attackDps;
+    if(Number.isFinite(attack?.skillMotionBudget?.requiredReductionPct))diagnostics.push('スキル短縮 '+(-attack.attackDelayBuff).toFixed(1)+'% ／ 動作待ちに届く必要量 '+attack.skillMotionBudget.requiredReductionPct.toFixed(1)+'%');
+    if(attack?.motionBudget?.removableReductionPct>0)diagnostics.push('攻撃ディレイ補正は '+attack.motionBudget.removableReductionPct.toFixed(1)+'ポイント減らしても同じ攻撃周期');
+    for(const r of base.resolved.composite)if(r._suppressedByGroup)diagnostics.push(r.name+' は競合で無効 '+(r._catalogWinners||[]).join('・'));
+    let evaluated=0;
+    const deadline=performance.now()+Math.min(15000,(s.budget===-1?30:s.budget)*500);
+    const remaining=()=>performance.now()<deadline;
+    const row=(remove,add,stats,delta,edits=[])=>({notes:add.flatMap(u=>{
+      const req=C.castInfo(u.rows[0]).wiki?.requirements||[];
+      return [req.length?u.name+' の必要スキル　'+req.map(e=>e.skill+' '+e.min).join('・'):'',u.note].filter(Boolean);
+    }),remove:remove.map(u=>u.name),add:add.map(u=>u.name),stats,delta,edits});
+    function tryChange(remove,add,edits=[],audit=false){
+      const kept=active.filter(u=>!remove.includes(u)), all=kept.concat(add);
+      if(!audit&&!legal(gear,all,s,locked,fixed))return;
+      const {active:build}=compact(gear,kept,st,current);
+      if(edits.length){
+        const revised={...skills};
+        for(const e of edits)revised[e.skill]=e.to;
+        build.skillSim={...st.skillSim,skills:revised};
+        if(activeSkillSimMasteries(st).some(m=>!activeSkillSimMasteries(build).some(x=>x.code===m.code)))return;
+      }
+      for(const u of add){
+        const cast=execute({...u,setup:gear,actualSetup:gear.filter(e=>e&&u.castRequires?.includes(e.grants))},build,build.composite,gear);
+        if(cast.invalid||s.minDuration>0&&!(cast.time>=s.minDuration))return;
+        build.composite.push(cast.row);
+      }
+      const {m,stats,resolved}=official(build,inputs,s,prep(build.equipment,build.skillSim));
+      evaluated++;
+      if(!Number.isFinite(value(stats,key))||s.dps&&s.critical&&stats.crit+s.targetCritPoints<100-epsilon)return;
+      const checked=checks(m,stats,resolved,s,build.composite);
+      if(!audit&&checked.penalty)return;
+      return {...row(remove,add,stats,direction*(value(stats,key)-start),edits),invalid:!!checked.penalty};
+    }
+    for(const u of removable){
+      const r=tryChange([u],[],[],true);
+      if(r){loss.push(r);if(!r.invalid&&r.delta>epsilon)single.push(r);}
+      else loss.push({remove:[u.name],invalid:true});
+    }
+    report({phase:'自己Buffの追加・交換とスキル配分を比較中'});
+    const promising=[];
+    for(const u of additions){
+      if(!remaining())break;
+      const plan=C.skillPlan(st,setup,[],[u]);
+      if(plan.conflicts.length||plan.unknown.length)continue;
+      const raise=plan.entries.filter(e=>e.value>e.current).map(e=>({skill:e.skill,from:e.current,to:e.value}));
+      const points=raise.reduce((n,e)=>n+Math.round((e.to-e.from)*10),0);
+      if(points>100 || (points && total>cap*10))continue;
+      const needed=points?Math.max(0,total+points-cap*10):0;
+      let best=-Infinity;
+      for(const cut of [null,...removable]){
+        const remove=cut?[cut]:[];
+        const variants=[];
+        if(!needed)variants.push(raise);
+        else {
+          const kept=active.filter(v=>v!==cut);
+          const floor=C.skillPlan({...st,skillSim:{...st.skillSim,skills:Object.fromEntries(Object.keys(skills).map(k=>[k,0]))}},setup,gear,kept.concat(u));
+          for(const skill of ['持久力','知能','生命力','着こなし','攻撃回避','呪文抵抗力']){
+            const to=(Math.round(skills[skill]*10)-needed)/10;
+            if(!(to>=(floor.entries.find(e=>e.skill===skill)?.value||0))||raise.some(e=>e.skill===skill))continue;
+            variants.push([...raise,{skill,from:skills[skill],to}]);
+          }
+        }
+        for(const edits of variants){
+          const r=tryChange(remove,[u],edits);
+          if(!r)continue;
+          best=Math.max(best,r.delta);
+          if(r.delta>epsilon)(points?training:single).push(r);
+        }
+      }
+      if(!points&&Number.isFinite(best))promising.push({u,best});
+    }
+    const shortlist=promising.sort((a,b)=>b.best-a.best).slice(0,6);
+    outer:for(let i=0;i<shortlist.length;i++)for(let j=i+1;j<shortlist.length;j++){
+      for(let a=0;a<removable.length;a++)for(let b=a+1;b<removable.length;b++){
+        if(!remaining())break outer;
+        const r=tryChange([removable[a],removable[b]],[shortlist[i].u,shortlist[j].u]);
+        if(r?.delta>epsilon)pair.push(r);
+      }
+    }
+    if(!remaining())warnings.push('Buff比較は時間内に確認した範囲です。');
+    const limit=Math.min(2,s.changeLimit??2);
+    const sizes=s.equipment==='current'?[]:[1,2].filter(n=>n<=limit);
+    if(s.equipment!=='current'&&(s.changeLimit==null||s.changeLimit>2))sizes.push(s.changeLimit??null);
+    const gearBudget=Math.min(15,s.budget===-1?15:s.budget/2);
+    for(const count of sizes){
+      report({phase:'現在のBuffを維持して装備変更を比較中（'+(count?count+'部位まで':'部位数制限なし')+'）'});
+      const options={...request.settings,advice:false,tech:'current',food:'current',pets:'current',swapGear:false,
+        strictActivation:false,strictGear:true,skillBudget:false,requireSkills:true,changeLimit:count,
+        budget:gearBudget/sizes.length};
+      try{
+        const result=await search({...request,settings:options});
+        const candidates=count&&count<=2?result.comparison.filter(v=>v.changes===count):result.results.map(v=>({gear:v.changes,stats:v.stats}));
+        for(const v of candidates){
+          const delta=direction*(value(v.stats,key)-start);
+          if(delta>epsilon&&v.gear.length&&(count&&count<=2||v.gear.length>2)){
+            equipment.push({...row([],[],v.stats,delta),gear:v.gear});
+            break;
+          }
+        }
+      }catch(e){const message='装備比較：'+e.message;if(!warnings.includes(message))warnings.push(message);}
+    }
+    // Prefer keeping a buff if removing it gives the same primary score.
+    const top=rows=>{
+      const unique=new Set();
+      return rows.sort((a,b)=>b.delta-a.delta||a.remove.length-b.remove.length).filter(r=>{
+        const id=JSON.stringify([r.add.length?r.add:r.remove,r.edits,r.delta]);
+        if(unique.has(id))return false;
+        unique.add(id);return true;
+      }).slice(0,5);
+    };
+    if(total>cap*10)warnings.push('比較元がスキル上限を超えているため、振り直し案はありません。');
+    return {current:before,advice:{key,gearOff:s.equipment==='current'||!limit,loss,single:top(single),pair:top(pair),training:top(training),equipment,
+      warnings,diagnostics,evaluated,total:total/10,cap}};
+  }
   async function search(request,report=()=>{}) {
     const start=performance.now();
     const {policy={},npc={}}=request;
@@ -904,6 +1059,7 @@
       current.attackDps=current.sustainedDps=current.battleDamage=null;
       current.damage=null;
     }
+    if(s.advice)return improvements(request,st,inputs,s,baseResult,report);
     const baseline=official({...st,equipment:[],composite:[]},inputs,s).stats;
     const prepare=prepareEquipment(st);
     let last=-Infinity;
