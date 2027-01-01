@@ -107,6 +107,7 @@
   const unit=k=>k==='swimBonus'?' pt':k==='petExp'?'倍':k.startsWith('element:') ? '%' : ['crit','shortening','reduction','hitRate','castPct'].includes(k)?'%':'';
   const digits=k=>k==='petExp'?2:['hp','mp','st','slots','pets'].includes(k)?0:1;
   const format=(k,n)=>Number.isFinite(n)?(k==='petExp'?n.toFixed(2):fmt(n,digits(k)))+unit(k):'—';
+  const elapsed=ms=>ms<60000?(ms/1000).toFixed(1)+'秒':Math.floor(ms/60000)+'分'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'秒';
   const seconds=ms=>Number.isFinite(ms)?(ms/1000).toFixed(2)+'秒':'—';
   const opt=(key,name)=>`<option value="${esc(key)}">${esc(name)}</option>`;
   const text=(id,content)=>{find(id).textContent=content;};
@@ -732,7 +733,8 @@
       <div class="coChoices">${selections}</div>
       ${active?'<div class="coDifference"><b>候補1との違い</b>'+comparisons[active].changes.map(line=>'<div>'+esc(line)+'</div>').join('')+'</div>':''}
       ${stats.attackDpsMotion ? '<p class="coNote"><b>使用モーション：</b>'+esc(stats.attackDpsMotion.label.split(' / ')[0])+
-        (stats.attackDpsMotion.provider?'（常時装備：'+esc(stats.attackDpsMotion.provider)+'）':'')+' ／ 動作待ち '+stats.attackDpsMotion.lock.toFixed(3)+'秒 ／ 短縮後ディレイ '+stats.attackDpsMotion.delay.toFixed(3)+'秒 ／ 攻撃周期 '+stats.attackDpsMotion.period.toFixed(3)+'秒</p>':''}
+        (stats.attackDpsMotion.provider?'（常時装備：'+esc(stats.attackDpsMotion.provider)+'）':'')+' ／ 動作待ち '+stats.attackDpsMotion.lock.toFixed(3)+'秒 ／ 短縮後ディレイ '+stats.attackDpsMotion.delay.toFixed(3)+'秒 ／ 攻撃周期 '+stats.attackDpsMotion.period.toFixed(3)+'秒'+
+        (Number.isFinite(stats.attackDpsMotion.requiredShortening)?' ／ 現在の装備・Buff補正とST条件で動作待ちに届くスキル短縮：'+stats.attackDpsMotion.requiredShortening.toFixed(1)+'%':'')+'</p>':''}
       <p class="coNote">比較元の${esc(label(primary))}：${format(primary,stat(current,primary))}</p>
       ${battleDetails(stats)}
       ${reasons.length?'<ul class="coReasons">'+reasons.join('')+'</ul>':''}
@@ -773,15 +775,15 @@
       find('Progress').removeAttribute('value');
       timer=setInterval(()=>{
         const now=performance.now();
-        text('Clock',((now-runStart)/1000).toFixed(1)+'秒');
+        text('Clock',elapsed(now-runStart));
         if (stopTime) find('Progress').value=Math.max(0,100-(stopTime-now)/(10*request.settings.budget));
       },120);
-    } else if (runStart) text('Clock',seconds(performance.now()-runStart));
+    } else if (runStart) text('Clock',elapsed(performance.now()-runStart));
   }
   // Optional second search on a different seed schedule. The first worker
   // owns the deadline. Startup, failure and teardown never block its answer.
   let peer=null,parallel=null;
-  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20270101-buff-dedup',document.baseURI);
+  const workerURL=()=>new URL('src/optimizer/catalog-optimizer.worker.js?v=20270101-long-search',document.baseURI);
   const scripts=()=>Array.from(document.body.querySelectorAll('script[src]'),s=>s.src);
   function closePeer() {
     if (peer) peer.terminate();
@@ -795,7 +797,7 @@
     if (parallel || !data.large || !checked('Parallel')) return;
     const cores=navigator.hardwareConcurrency || 2;
     if (cores<4 || navigator.deviceMemory && navigator.deviceMemory<4) return;
-    const id=serial,deadline=Date.now()+request.settings.budget*1000-data.searchMs-120;
+    const id=serial,deadline=request.settings.budget===-1?Infinity:Date.now()+request.settings.budget*1000-data.searchMs-120;
     const extra=parallel={results:[],evaluated:0,firstMs:null};
     try {
       const instance=peer=new Worker(workerURL());
@@ -868,6 +870,7 @@
       const info=['装備 '+n.equipment.toLocaleString()+'候補（左右別）','食べ物 '+n.food,'技等 '+n.tech,'ペット '+n.pets,
         '評価 '+(data.evaluated+(parallel?.evaluated||0)).toLocaleString()+'回','準備 '+seconds(data.preparationMs)];
       if (parallel?.evaluated) info.push('2並列');
+      if (data.steps?.restarts) info.push('主探索の再スタート '+data.steps.restarts+'回');
       const first=Math.min(data.firstMs??Infinity,parallel?.firstMs??Infinity);
       if (Number.isFinite(first)) info.push('条件達成まで '+seconds(first));
       text('Diagnostics',info.join(' ／ '));
@@ -876,7 +879,7 @@
         text('CoverageText','新規候補 '+(n.buffs-n.registered)+'件、登録分 '+n.registered+'件。カタログから外れた '+n.skipped+'件の内訳　'+reasons.join(' ／ '));
         find('Coverage').hidden=false;
       }
-      if (!stopTime) stopTime=performance.now()+request.settings.budget*1000-data.searchMs;
+      if (!stopTime && request.settings.budget>0) stopTime=performance.now()+request.settings.budget*1000-data.searchMs;
     }
     if (data.type==='progress') {
       text('Status',data.phase+(data.total?'　'+data.count.toLocaleString()+' / '+data.total.toLocaleString():''));

@@ -104,7 +104,7 @@
       throw Error('かけ直しで攻撃を止める秒数を入力してください。');
     if (!Number.isInteger(s.maxSlots) || s.maxSlots<0 || s.maxSlots>24 || !Number.isInteger(s.maxPets) || s.maxPets<0 || s.maxPets>3)
       throw Error('Buff枠は0～24、ペット数は0～3の整数で指定してください。');
-    if (!Number.isFinite(s.budget) || s.budget<=0 || s.budget>60) throw Error('探索時間を確認してください。');
+    if (!Number.isFinite(s.budget) || (s.budget<=0 && s.budget!==-1) || s.budget>1800) throw Error('探索時間を確認してください。');
     for (const c of s.conditions) {
       if (!Number.isFinite(c.value) || !['gte','lte','eq'].includes(c.op)) throw Error('必須条件の値を入力してください。');
       for (const d of s.conditions) if (c.key===d.key && c.op!=='lte' && d.op!=='gte' && c.value>d.value+epsilon)
@@ -123,6 +123,7 @@
       slots:m.slots.total,pets:m.petParty.total,
       attackDps:m.attackDps?.optimizationSupported ? m.attackDps.continuousDps : null,
       attackDpsMotion:m.attackDps?.supported ? {label:m.attackDps.motion.label,category:m.attackDps.category,provider:m.attackDps.motionProvider?.name,
+        requiredShortening:m.attackDps.skillMotionBudget?.requiredReductionPct,
         lock:m.attackDps.motionLockSec,delay:m.attackDps.delaySec,period:m.attackDps.periodSec} : null,
       sustainedDps:m.sustainedAttack?.supported ? m.sustainedAttack.averageDps : null,
       battleDamage:m.sustainedAttack?.totalDamage,attackSeconds:m.sustainedAttack?.attackSeconds,
@@ -930,11 +931,12 @@
       food:units.filter(u=>u.kind==='food').length,tech:units.filter(u=>u.kind==='tech').length,pets:units.filter(u=>u.kind==='pets').length,
       incomplete:coverage.incomplete,skipped:coverage.skipped,excludedByReason:coverage.excludedByReason,
       registered:units.filter(u=>u.indexes).length};
-    const started=performance.now(), deadline=started+Math.min(s.budget*1000,
+    const started=performance.now(), deadline=started+Math.min(s.budget===-1?Infinity:s.budget*1000,
       s.lane===1 && Number.isFinite(s.deadline) ? Math.max(0,s.deadline-Date.now()) : Infinity);
-    const seen=new Set(), best=[],byChanges=new Map(),failed=new Map();
+    let seen=new Set(), previous=new Set();
+    const best=[],byChanges=new Map(),failed=new Map();
     function miss(reason){failed.set(reason,(failed.get(reason)||0)+1);}
-    const steps={pareto:0,beam:0,rebuilds:0,bounded:0,pruned:0,exactNodes:0,exactPruned:0};
+    const steps={restarts:0,pareto:0,beam:0,rebuilds:0,bounded:0,pruned:0,exactNodes:0,exactPruned:0};
     let evaluated=0,lastId='',expired=false,firstMs=null;
     function timeUp() {if (performance.now()>=deadline) expired=true;return expired;}
     function status() {return {current,currentElements,counts,large:combinations>1200,steps:{...steps},evaluated,firstMs,preparationMs:started-start,elapsedMs:performance.now()-start,
@@ -950,7 +952,9 @@
     function evaluate(gear,buffs,reference=false) {
       if (timeUp() || !legal(gear,buffs,s,locked,fixed)) return;
       const key=gear.map(e=>e?.key||'').join(',')+'|'+buffs.map(b=>b.order).sort((a,b)=>a-b).join(',');
-      if (seen.has(key)) return;
+      if (seen.has(key) || previous.has(key) || best.some(r=>r.key===key)) return;
+      // Bound history for open-ended runs. The leaderboard survives rotation.
+      if (seen.size>=30000) {previous=seen;seen=new Set();}
       seen.add(key);
       const changes=s.changeLimit!=null?replacements(gear,s).length:0;
       const buy=gear.reduce((v,e)=>v+(e?.price||0),0);
@@ -1021,7 +1025,7 @@
           (Object.hasOwn(flatObjectives,s.objectives[0]) || s.objectives[0].startsWith('skill:')) &&
           !inputs.timedBuffScenario && !inputs.combatCatalogScenario && !s.dps) {
         boundedComplete=boundedSearch({st,s,pool,locked,fixedGear,free,fixed,prepare,evaluate,best,steps,
-          until:started+s.budget*300,timeUp});
+          until:started+(s.budget===-1?1800:s.budget)*300,timeUp});
       }
       if (!boundedComplete) g.MOECatalogProposals.explore({pool,locked,units,fixed,free,fixedGear,s,baseline,st,inputs,best,timeUp,evaluate,
         compare,sign,gap,value,mainWeapon,notify,steps});

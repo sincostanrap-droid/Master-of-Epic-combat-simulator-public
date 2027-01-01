@@ -1882,7 +1882,7 @@ MoE固有の主な仮定:
           </fieldset>
         </fieldset>
         <div class="coActions">
-          <label>探索時間<select id="coBudget"><option value="3">3秒</option><option value="10" selected>10秒</option><option value="30">30秒</option><option value="60">60秒</option></select></label>
+          <label>探索時間<select id="coBudget"><option value="3">3秒</option><option value="10" selected>10秒</option><option value="30">30秒</option><option value="60">1分</option><option value="180">3分</option><option value="300">5分</option><option value="600">10分</option><option value="1800">30分</option><option value="-1">無制限（手動停止）</option></select></label>
           <button id="coRun" type="submit">構成を探す</button>
           <button id="coStop" type="button" hidden>停止する</button>
         </div>
@@ -2071,6 +2071,6 @@ MoE固有の主な仮定:
 <script src="./src/ui/showcaseRecoveryTotals.js?v=20261018-display-precision" defer></script>
 <script src="./src/ui/equipmentCatalogSearchCache.js?v=20261007-weapon-destination" defer></script>
 <script src="./src/optimizer-v2/candidates.js?v=phase4I-20261003" defer></script>
-<script src="./src/ui/catalogOptimizer.js?v=20270101-buff-dedup" defer></script>
+<script src="./src/ui/catalogOptimizer.js?v=20270101-long-search" defer></script>
 </body>
 </html>

@@ -249,7 +249,7 @@
     // Deterministic seed variation. All candidates enter the first passes.
     let randomState=20261221+lane*104729;
     const next=()=>((randomState=(Math.imul(randomState,1664525)+1013904223)>>>0)/4294967296);
-    function construct(seed,anchor=null,limit=s.changeLimit) {
+    function construct(seed,anchor=null,limit=s.changeLimit,diverse=false) {
       const choices=seed<3 && !anchor ? body : reduce();
       const unlocked=new Set();
       if(limit!=null){
@@ -258,7 +258,7 @@
       }
       const selected=fixedGear.slice(),chosen=[],groups=new Set(),hard=new Set(),taken=new Set(),identities=new Set();
       let slots=baseline.slots,pets=baseline.pets,gender=s.gender,at=initial.slice();
-      const scale=[2,1,4,.5,10][seed%5], noise=seed<4?0:.04+(seed%6)*.047;
+      const scale=[2,1,4,.5,10][seed%5], noise=diverse ? .48 : seed<4?0:.04+(seed%6)*.047;
       // Cheap marginal skill cost for building initial candidates. Some seeds
       // ignore this estimate so alternate mastery paths can still be found.
       const budgeted=skillFloor && seed%4!==3;
@@ -716,9 +716,26 @@
       for (const n of leaves) if (!timeUp()) mutate(anchor,n.changes);
     }
     const visits=new Map();
-    let seed=10,round=0,depth=0,dry=0;
+    let seed=10,round=0,depth=0,dry=0,stale=0,leader=null;
+    const extended=s.budget>=60 || s.budget===-1;
     const wide=extras.length>24 || body.some(list=>list.length>30);
     while (!timeUp() && best.length) {
+      if (leader!==best[0]) {leader=best[0];stale=0;}
+      else stale++;
+      if (extended && (stale>=48 || dry>=4 || (!wide && round>80))) {
+        // Try independent starts and follow the strongest new challenger,
+        // even when it initially ranks below the retained leaders.
+        if (!extras.length && body.every(group=>group.length<2)) break;
+        visits.clear();
+        seeking=true;challenger=null;
+        for(let j=0;j<6 && !timeUp();j++){
+          const fresh=construct(seed++,null,s.changeLimit,j%2===0);
+          attempt(fresh.gear,fresh.buffs);
+        }
+        if(challenger)for(const r of best)visits.set(r.key,3);
+        depth=5;stale=round=dry=0;steps.restarts++;
+        notify();
+      }
       let anchor=best.find(r=>(visits.get(r.key) || 0)<3);
       seeking=!anchor;
       if (anchor) {depth=0;challenger=null;}

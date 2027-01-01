@@ -289,8 +289,19 @@ const html=read('index.html'),scripts=[...html.matchAll(/<script src="([^"]+)"/g
     pins:ids.map(id=>({key:'rule:'+id,name:id}))});
   const search=settings=>sim.search({state:st,inputs,settings});
   const params=only('reviewed-manual-904','vigor');
+  for(const budget of [60,180,300,600,1800,-1]){
+    assert.equal(sim.settingsFor({...params,budget},st,inputs).budget,budget);
+    assert.ok(html.match(/id="coBudget"[^>]*>(.*?)<\/select>/)[1].includes('value="'+budget+'"'));
+  }
+  for(const budget of [0,-2,1801,NaN,Infinity])
+    assert.throws(()=>sim.settingsFor({...params,budget},st,inputs),/探索時間/);
+  // Exhaustive runs must finish even without a deadline.
+  const unbounded=await search({...params,budget:-1});
+  assert.ok(!unbounded.large && !unbounded.expired);
+  assert.ok((await search({...only(),tech:'current',swapGear:false,budget:-1})).smallComplete);
   const frozen=JSON.stringify(st);
   const best=(await search(params)).results[0];
+  assert.equal(unbounded.results[0].stats.attack,best.stats.attack);
   const self=r=>r.buffs.filter(u=>u.step);
   const [blessing,vigor]=self(best);
   assert.equal(blessing.rows[0].catalogRuleId,'reviewed-manual-904');
